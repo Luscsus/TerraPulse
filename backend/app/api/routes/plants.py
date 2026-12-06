@@ -3,8 +3,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.db.session import get_db
-from app.schemas.plant import HistoryPoint, HistoryRange, LatestMetric
-from app.services.telemetry import get_latest_plant_metrics, get_plant_history
+from app.schemas.plant import HistoryPoint, HistoryRange, LatestMetric, StreakSummary
+from app.services.telemetry import (
+    get_latest_plant_metrics,
+    get_plant_history,
+    get_plant_streaks,
+)
 
 MAX_PLANT_IDS = 200
 
@@ -130,4 +134,29 @@ def get_plant_history_metrics(
         conn,
         plant_entity_id,
         history_range=time_range,
+    )
+
+
+@router.get(
+    "/{plant_entity_id}/streaks",
+    response_model=StreakSummary,
+    summary="Get daily health streak and overall health score for a plant",
+)
+def get_plant_streak_summary(
+    plant_entity_id: Annotated[str, Depends(get_validated_plant_entity_id)],
+    days: Annotated[
+        int,
+        Query(
+            ge=1,
+            le=365,
+            description="Number of past days from plant_metrics_daily to evaluate (default: 90).",
+        ),
+    ] = 90,
+    conn: Any = Depends(get_db),
+) -> StreakSummary:
+    """Compute consecutive healthy days and overall health score from plant_metrics_daily."""
+    return get_plant_streaks(
+        conn,
+        plant_entity_id,
+        days=days,
     )

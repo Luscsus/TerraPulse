@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HistoryRange(str, Enum):
@@ -57,3 +57,33 @@ class HistoryPoint(BaseModel):
     battery: float | None = None
     total_samples: int = 0
     ok_samples: int = 0
+
+
+class DailyHealthStatus(BaseModel):
+    """Per-day health summary derived from plant_metrics_daily."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    total_samples: int
+    ok_samples: int
+    moisture_violation_samples: int
+    health_score_percent: int
+    is_healthy: bool
+
+
+class StreakSummary(BaseModel):
+    """Consecutive healthy-day streak and overall health assessment for a plant."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    plant_entity_id: str
+    species: str | None = None
+    current_streak: int
+    longest_streak: int
+    health_score_percent: int
+    health_status: str
+    healthy_days: int
+    total_days_evaluated: int
+    last_evaluated_date: date | None = None
+    daily_breakdown: list[DailyHealthStatus] = Field(default_factory=list)

@@ -1,10 +1,10 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.db.session import get_db
-from app.schemas.plant import LatestMetric
-from app.services.telemetry import get_latest_plant_metrics
+from app.schemas.plant import HistoryPoint, HistoryRange, LatestMetric
+from app.services.telemetry import get_latest_plant_metrics, get_plant_history
 
 MAX_PLANT_IDS = 200
 
@@ -88,4 +88,46 @@ def list_latest_plant_metrics(
         conn,
         plant_ids,
         max_age_hours=effective_max_age,
+    )
+
+
+def get_validated_plant_entity_id(
+    plant_entity_id: Annotated[
+        str,
+        Path(
+            description="Unique plant/sensor identifier (e.g. usr_9f8a_s01).",
+        ),
+    ],
+) -> str:
+    """Validate and trim the plant_entity_id path parameter."""
+    cleaned = plant_entity_id.strip()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="plant_entity_id must not be empty.",
+        )
+    return cleaned
+
+
+@router.get(
+    "/{plant_entity_id}/history",
+    response_model=list[HistoryPoint],
+    summary="Get aggregated historical telemetry for a plant",
+)
+def get_plant_history_metrics(
+    plant_entity_id: Annotated[str, Depends(get_validated_plant_entity_id)],
+    time_range: Annotated[
+        HistoryRange,
+        Query(
+            alias="range",
+            description="Time range for history chart: 24h, 7d (hourly aggregate), or 30d (daily aggregate).",
+        ),
+    ] = HistoryRange.HOURS_24,
+    conn: Any = Depends(get_db),
+) -> list[HistoryPoint]:
+    """Return chronological aggregated metrics for 24h, 7d, or 30d plant charts."""
+    return get_plant_history(
+        conn,
+        plant_entity_id,
+        history_range=time_range,
     )

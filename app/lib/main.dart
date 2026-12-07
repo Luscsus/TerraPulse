@@ -1,6 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-void main() {
+import 'data/local/hive_storage.dart';
+import 'data/repositories/auth_repository.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await HiveStorage.init();
+  await AuthRepository(
+    profileBox: HiveStorage.localUserProfileBox,
+  ).ensureLocalProfile();
   runApp(const TerraPulseApp());
 }
 

@@ -56,6 +56,10 @@ class PlantRepository {
     return plant;
   }
 
+  /// Saves a pre-built [PlantProfile] directly into Hive (e.g. demo mode or
+  /// offline creation without querying OpenPlantbook).
+  Future<void> savePlantProfile(PlantProfile plant) => _plantBox.put(plant);
+
   /// Changes name, placement zone or avatar of an existing plant.
   Future<PlantProfile> updatePlant(
     String plantEntityId, {

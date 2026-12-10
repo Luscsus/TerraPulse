@@ -165,10 +165,34 @@ void main() {
         expect(find.text('14-day streak'), findsOneWidget);
         expect(find.text('SOILSENS-V5W'), findsOneWidget);
 
-        expect(find.text('54'), findsOneWidget);
-        expect(find.text('22.8'), findsOneWidget);
-        expect(find.text('58'), findsOneWidget);
-        expect(find.text('1,450'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('metric_card_moisture')),
+            matching: find.text('54'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('metric_card_temperature')),
+            matching: find.text('22.8'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('metric_card_humidity')),
+            matching: find.text('58'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('metric_card_light')),
+            matching: find.text('1,450'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Optimal: 25–65%'), findsOneWidget);
 
         // Scroll down until the chart metric chips and LineChart are fully visible

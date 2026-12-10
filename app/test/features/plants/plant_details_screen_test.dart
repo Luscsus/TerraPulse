@@ -171,7 +171,15 @@ void main() {
         expect(find.text('1,450'), findsOneWidget);
         expect(find.text('Optimal: 25–65%'), findsOneWidget);
 
-        // Scroll down to interact with the chart range toggle & metric switcher
+        // Scroll down until the chart metric chips and LineChart are fully visible
+        final tempChip = find.byKey(const Key('chart_metric_temperature'));
+        await tester.scrollUntilVisible(
+          tempChip,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
         final range7d = find.byKey(const Key('history_range_7d'));
         await tester.ensureVisible(range7d);
         await tester.pumpAndSettle();
@@ -188,7 +196,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(loadedRanges, contains(HistoryRange.days30));
 
-        await tester.tap(find.byKey(const Key('chart_metric_temperature')));
+        await tester.ensureVisible(tempChip);
+        await tester.pumpAndSettle();
+        await tester.tap(tempChip);
         await tester.pumpAndSettle();
         expect(find.text('Temperature Trends'), findsOneWidget);
         expect(find.text('Target Zone (16–30°C)'), findsOneWidget);
@@ -218,6 +228,7 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();

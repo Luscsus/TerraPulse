@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/local/hive_storage.dart';
+import '../notifications/local_notifier.dart';
+import '../notifications/notification_service.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/plant_repository.dart';
 import '../../data/repositories/telemetry_repository.dart';
+import '../network/cloud_auth_service.dart';
 import '../network/open_plantbook_client.dart';
 import '../network/sensor_provisioning_client.dart';
 import '../network/terrapulse_api_client.dart';
@@ -21,30 +26,42 @@ class AppDependencies {
     required this.plantRepository,
     required this.telemetryRepository,
     required this.sensorProvisioningClient,
+    required this.notificationService,
   });
 
   /// Builds live dependencies backed by opened [HiveStorage] boxes and HTTP
-  /// clients configured from `--dart-define` / [ApiConstants].
-  factory AppDependencies.live() {
+  /// clients configured from `--dart-define` / [ApiConstants]. [cloudAuth] is
+  /// `null` when Firebase is unavailable.
+  factory AppDependencies.live({CloudAuthService? cloudAuth}) {
     final apiClient = TerraPulseApiClient();
     final openPlantbookClient = OpenPlantbookClient();
+    final authRepository = AuthRepository(
+      profileBox: HiveStorage.localUserProfileBox,
+      cloudAuth: cloudAuth,
+    );
+    final plantRepository = PlantRepository(
+      plantBox: HiveStorage.plantProfileBox,
+      stateBox: HiveStorage.cachedPlantStateBox,
+      openPlantbookClient: openPlantbookClient,
+    );
 
     return AppDependencies(
       apiClient: apiClient,
       openPlantbookClient: openPlantbookClient,
-      authRepository: AuthRepository(
-        profileBox: HiveStorage.localUserProfileBox,
-      ),
-      plantRepository: PlantRepository(
-        plantBox: HiveStorage.plantProfileBox,
-        stateBox: HiveStorage.cachedPlantStateBox,
-        openPlantbookClient: openPlantbookClient,
-      ),
+      authRepository: authRepository,
+      plantRepository: plantRepository,
       telemetryRepository: TelemetryRepository(
         apiClient: apiClient,
         stateBox: HiveStorage.cachedPlantStateBox,
       ),
       sensorProvisioningClient: SensorProvisioningClient(),
+      notificationService: NotificationService(
+        preferences: HiveStorage.notificationPreferencesBox,
+        authRepository: authRepository,
+        plantRepository: plantRepository,
+        stateBox: HiveStorage.cachedPlantStateBox,
+        notifier: FlutterLocalNotifier(),
+      ),
     );
   }
 
@@ -54,11 +71,13 @@ class AppDependencies {
   final PlantRepository plantRepository;
   final TelemetryRepository telemetryRepository;
   final SensorProvisioningClient sensorProvisioningClient;
+  final NotificationService notificationService;
 
   void dispose() {
     apiClient.close();
     openPlantbookClient.close();
     sensorProvisioningClient.close();
+    unawaited(notificationService.dispose());
   }
 }
 

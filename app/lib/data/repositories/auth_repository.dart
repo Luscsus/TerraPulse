@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../core/network/cloud_auth_service.dart';
 import '../local/local_user_profile_box.dart';
 
 /// Owns the user's identity.
@@ -10,6 +11,7 @@ import '../local/local_user_profile_box.dart';
 class AuthRepository {
   AuthRepository({
     required this._profileBox,
+    this._cloudAuth,
     DateTime Function()? clock,
     Random? random,
   }) : _clock = clock ?? DateTime.now,
@@ -18,6 +20,7 @@ class AuthRepository {
   static const String defaultDisplayName = 'Gardener';
 
   final LocalUserProfileBox _profileBox;
+  final CloudAuthService? _cloudAuth;
   final DateTime Function() _clock;
   final Random _random;
 
@@ -78,6 +81,61 @@ class AuthRepository {
   /// Removes the Firebase link but keeps the local profile and garden.
   Future<LocalUserProfile> unlinkFirebaseAccount() =>
       _update((p) => p.copyWith(clearFirebaseUid: true, isCloudSynced: false));
+
+  /// Whether Firebase Auth is available on this device.
+  bool get isCloudAuthAvailable => _cloudAuth != null;
+
+  /// The signed-in Firebase account, if any.
+  CloudUser? get cloudUser => _cloudAuth?.currentUser;
+
+  /// Signs in with Firebase (or creates the account when [createAccount]) and
+  /// links it to the local profile, which is then marked as synced.
+  Future<LocalUserProfile> signInAndSync({
+    required String email,
+    required String password,
+    bool createAccount = false,
+  }) async {
+    final cloudAuth = _requireCloudAuth();
+    final user = createAccount
+        ? await cloudAuth.register(email: email, password: password)
+        : await cloudAuth.signIn(email: email, password: password);
+    return _update((p) {
+      final emailName = user.email?.split('@').first ?? '';
+      final keepName = p.displayName != defaultDisplayName || emailName.isEmpty;
+      return p.copyWith(
+        firebaseUid: user.uid,
+        isCloudSynced: true,
+        displayName: keepName ? p.displayName : emailName,
+      );
+    });
+  }
+
+  /// Signs out of Firebase. The local profile and garden stay on the device.
+  Future<LocalUserProfile> signOut() async {
+    await _cloudAuth?.signOut();
+    return unlinkFirebaseAccount();
+  }
+
+  /// Deletes the Firebase account (when signed in) and replaces the local
+  /// profile with a fresh one. Plants and telemetry are cleared separately by
+  /// the caller.
+  Future<LocalUserProfile> deleteAccount() async {
+    if (_cloudAuth?.currentUser != null) {
+      await _cloudAuth!.deleteAccount();
+    }
+    await _profileBox.clear();
+    return ensureLocalProfile();
+  }
+
+  CloudAuthService _requireCloudAuth() {
+    final cloudAuth = _cloudAuth;
+    if (cloudAuth == null) {
+      throw const CloudAuthException(
+        'Cloud sync is not available on this device.',
+      );
+    }
+    return cloudAuth;
+  }
 
   Future<LocalUserProfile> _update(
     LocalUserProfile Function(LocalUserProfile profile) change,

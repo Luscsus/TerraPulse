@@ -57,7 +57,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nav_tab_settings')));
       await tester.pumpAndSettle();
-      expect(find.text('Profile & Sync'), findsOneWidget);
+      expect(find.text('ACCOUNT & CLOUD BACKUP'), findsOneWidget);
       expect(find.text('Local Profile Active'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_tab_garden')));
@@ -102,7 +102,7 @@ void main() {
       await tester.tap(find.byKey(const Key('appbar_profile_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Profile & Sync'), findsOneWidget);
+      expect(find.text('ACCOUNT & CLOUD BACKUP'), findsOneWidget);
     });
 
     testWidgets('direct route to /plants/:id renders PlantDetailsScreen', (

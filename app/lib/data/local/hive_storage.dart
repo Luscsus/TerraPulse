@@ -2,11 +2,12 @@ import 'package:hive_ce_flutter/hive_flutter.dart';
 
 import 'cached_plant_state_box.dart';
 import 'local_user_profile_box.dart';
+import 'notification_preferences_box.dart';
 import 'plant_profile_box.dart';
 
 /// Initializes Hive, registers TerraPulse type adapters and opens the three
 /// offline-first boxes (`LocalUserProfileBox`, `PlantProfileBox`,
-/// `CachedPlantStateBox`).
+/// `CachedPlantStateBox`) plus the notification switches from Settings.
 abstract final class HiveStorage {
   static bool _isOpen = false;
 
@@ -27,6 +28,7 @@ abstract final class HiveStorage {
       Hive.openBox<LocalUserProfile>(LocalUserProfileBox.boxName),
       Hive.openBox<PlantProfile>(PlantProfileBox.boxName),
       Hive.openBox<CachedPlantState>(CachedPlantStateBox.boxName),
+      Hive.openBox<bool>(NotificationPreferencesBox.boxName),
     ]);
     _isOpen = true;
   }
@@ -57,6 +59,11 @@ abstract final class HiveStorage {
   static CachedPlantStateBox get cachedPlantStateBox => CachedPlantStateBox(
     Hive.box<CachedPlantState>(CachedPlantStateBox.boxName),
   );
+
+  static NotificationPreferencesBox get notificationPreferencesBox =>
+      NotificationPreferencesBox(
+        Hive.box<bool>(NotificationPreferencesBox.boxName),
+      );
 
   /// Closes all boxes (used by tests and on account deletion).
   static Future<void> close() async {

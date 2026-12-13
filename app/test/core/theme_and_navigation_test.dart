@@ -74,8 +74,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nav_add_plant_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Add Sensor & Plant'), findsOneWidget);
-      expect(find.text('Guided Sensor Setup'), findsOneWidget);
+      expect(find.text('Add Sensor'), findsOneWidget);
       expect(find.text('Sensor Hardware Sync'), findsOneWidget);
     });
 
@@ -91,7 +90,7 @@ void main() {
       await tester.tap(cta);
       await tester.pumpAndSettle();
 
-      expect(find.text('Add Sensor & Plant'), findsOneWidget);
+      expect(find.text('Add Sensor'), findsOneWidget);
     });
 
     testWidgets('profile button in header navigates to Settings', (

@@ -5,6 +5,7 @@ import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/plant_repository.dart';
 import '../../data/repositories/telemetry_repository.dart';
 import '../network/open_plantbook_client.dart';
+import '../network/sensor_provisioning_client.dart';
 import '../network/terrapulse_api_client.dart';
 
 /// Application-wide service and repository container.
@@ -19,6 +20,7 @@ class AppDependencies {
     required this.authRepository,
     required this.plantRepository,
     required this.telemetryRepository,
+    required this.sensorProvisioningClient,
   });
 
   /// Builds live dependencies backed by opened [HiveStorage] boxes and HTTP
@@ -42,6 +44,7 @@ class AppDependencies {
         apiClient: apiClient,
         stateBox: HiveStorage.cachedPlantStateBox,
       ),
+      sensorProvisioningClient: SensorProvisioningClient(),
     );
   }
 
@@ -50,10 +53,12 @@ class AppDependencies {
   final AuthRepository authRepository;
   final PlantRepository plantRepository;
   final TelemetryRepository telemetryRepository;
+  final SensorProvisioningClient sensorProvisioningClient;
 
   void dispose() {
     apiClient.close();
     openPlantbookClient.close();
+    sensorProvisioningClient.close();
   }
 }
 

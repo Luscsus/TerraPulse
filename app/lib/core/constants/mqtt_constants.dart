@@ -10,6 +10,16 @@ abstract final class MqttConstants {
   /// Plain TCP port of Mosquitto inside the LAN.
   static const int brokerTcpPort = 1883;
 
+  /// Broker host written to sensors during provisioning.
+  ///
+  /// Sensors publish over plain MQTT/TCP on [brokerTcpPort]. Inside the LAN
+  /// the broker is also reachable at `192.168.1.105`; override with
+  /// `--dart-define=TERRAPULSE_MQTT_SENSOR_HOST=<host>`.
+  static const String sensorBrokerHost = String.fromEnvironment(
+    'TERRAPULSE_MQTT_SENSOR_HOST',
+    defaultValue: brokerHost,
+  );
+
   /// Topic prefix; the full topic is `terrapulse/sensors/<plant_entity_id>`.
   static const String sensorTopicPrefix = 'terrapulse/sensors';
 

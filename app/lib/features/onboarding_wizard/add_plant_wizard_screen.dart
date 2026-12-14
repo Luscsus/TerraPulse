@@ -1,49 +1,799 @@
+import 'dart:async';
+
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/mqtt_constants.dart';
+import '../../core/constants/sensor_constants.dart';
+import '../../core/di/app_dependencies.dart';
+import '../../core/navigation/app_routes.dart';
 import '../../core/theme/botanical_colors.dart';
 import '../../core/theme/botanical_tokens.dart';
+import '../../core/theme/botanical_typography.dart';
 import '../../core/widgets/botanical_card.dart';
+import '../../core/widgets/telemetry_status_badge.dart';
+import '../../data/models/plant_species.dart';
+import 'add_plant_wizard_controller.dart';
+import 'widgets/sensor_pairing_illustration.dart';
 
-/// 3-step guided sensor & plant onboarding wizard (`/add-plant`).
-///
-/// Full SOILSENS-V5W provisioning and OpenPlantbook species picker will be
-/// implemented in Issue #15.
-class AddPlantWizardScreen extends StatelessWidget {
-  const AddPlantWizardScreen({super.key});
+/// 3-step guided sensor & plant onboarding wizard (`/add-plant`, Issue #15).
+class AddPlantWizardScreen extends StatefulWidget {
+  const AddPlantWizardScreen({super.key, this.controller});
+
+  /// Optional pre-built controller (widget tests). By default it is created
+  /// from the [AppScope] dependencies.
+  final AddPlantWizardController? controller;
+
+  @override
+  State<AddPlantWizardScreen> createState() => _AddPlantWizardScreenState();
+}
+
+class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
+  AddPlantWizardController? _controller;
+  bool _ownsController = false;
+
+  final _ssidController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _searchController = TextEditingController();
+  final _nicknameController = TextEditingController();
+  final _scrollController = ScrollController();
+  Timer? _searchDebounce;
+  WizardStep? _lastStep;
+  bool _passwordVisible = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null) {
+      return;
+    }
+    if (widget.controller != null) {
+      _controller = widget.controller;
+    } else {
+      final deps = AppScope.maybeOf(context);
+      if (deps != null) {
+        _controller = AddPlantWizardController(
+          provisioningClient: deps.sensorProvisioningClient,
+          plantRepository: deps.plantRepository,
+          localUserId:
+              deps.authRepository.currentProfile?.localUserId ?? 'usr_local',
+        );
+        _ownsController = true;
+      }
+    }
+    _lastStep = _controller?.step;
+    _controller?.addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    final step = _controller?.step;
+    if (step != _lastStep) {
+      _lastStep = step;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          unawaited(
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            ),
+          );
+        }
+      });
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _controller?.removeListener(_onControllerChanged);
+    if (_ownsController) {
+      _controller?.dispose();
+    }
+    _ssidController.dispose();
+    _passwordController.dispose();
+    _searchController.dispose();
+    _nicknameController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String query) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+      unawaited(_controller?.searchSpecies(query));
+    });
+  }
+
+  Future<void> _save() async {
+    final controller = _controller;
+    if (controller == null) {
+      return;
+    }
+    final plant = await controller.savePlant();
+    if (plant == null || !mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${plant.customName} was added to your garden.')),
+    );
+    context.go(AppRoutes.garden);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Add Sensor')),
+      body: controller == null
+          ? ListView(
+              padding: const EdgeInsets.all(BotanicalTokens.screenPadding),
+              children: [
+                const _WizardProgressHeader(step: WizardStep.hardwareSync),
+                const SizedBox(height: BotanicalTokens.spaceLg),
+                Text(
+                  'Plant storage is not available.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium,
+                ),
+              ],
+            )
+          : ListView(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(BotanicalTokens.screenPadding),
+              children: [
+                _WizardProgressHeader(step: controller.step),
+                const SizedBox(height: BotanicalTokens.spaceMd),
+                _buildHardwareStep(controller),
+                const SizedBox(height: 12),
+                _buildNetworkStep(controller),
+                const SizedBox(height: 12),
+                _buildPlantProfileStep(controller),
+                if (controller.step == WizardStep.plantProfile) ...[
+                  const SizedBox(height: BotanicalTokens.spaceLg),
+                  if (controller.saveError != null) ...[
+                    _MessageBox.error(controller.saveError!),
+                    const SizedBox(height: 12),
+                  ],
+                  FilledButton.icon(
+                    key: const Key('wizard_save_button'),
+                    onPressed: controller.canSave ? _save : null,
+                    icon: controller.isSaving
+                        ? const _ButtonSpinner()
+                        : const Icon(Icons.sensors_rounded),
+                    label: const Text('Save Plant to Garden'),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    controller.skippedProvisioning
+                        ? 'Readings appear once your sensor publishes to '
+                              '${MqttConstants.sensorTopic(controller.plantEntityId)}.'
+                        : 'Hardware will transmit first soil telemetry reading '
+                              'within 30 seconds.',
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall,
+                  ),
+                ],
+                const SizedBox(height: BotanicalTokens.spaceLg),
+              ],
+            ),
+    );
+  }
+
+  // ---------------------------------------------------------------- Step 1
+
+  Widget _buildHardwareStep(AddPlantWizardController controller) {
+    final textTheme = Theme.of(context).textTheme;
+    final active = controller.step == WizardStep.hardwareSync;
+    final done = !active;
+
+    return _StepCard(
+      key: const Key('wizard_step_hardware'),
+      number: 1,
+      title: 'Sensor Hardware Sync',
+      active: active,
+      done: done,
+      trailing: controller.linkStatus == SensorLinkStatus.connected
+          ? const TelemetryStatusBadge(
+              label: 'AP Linked',
+              tone: TelemetryBadgeTone.online,
+              showDot: true,
+            )
+          : null,
+      summary: controller.skippedProvisioning
+          ? 'Skipped: sensor already configured'
+          : '${SensorConstants.accessPointSsid} linked',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SensorPairingIllustration(),
+          const SizedBox(height: BotanicalTokens.spaceMd),
+          const _NumberedInstruction(
+            1,
+            'Press and hold CAL on your SOILSENS-V5W.',
+          ),
+          const _NumberedInstruction(
+            2,
+            'While holding CAL, briefly press TRG.',
+          ),
+          const _NumberedInstruction(
+            3,
+            'Keep holding CAL for more than 2 seconds, then release. '
+            'The blue LED starts blinking.',
+          ),
+          const _NumberedInstruction(
+            4,
+            'Turn off mobile data and connect this phone to the Wi-Fi '
+            '"${SensorConstants.accessPointSsid}" '
+            '(password: ${SensorConstants.accessPointPassword}).',
+          ),
+          const SizedBox(height: 12),
+          _SensorLinkTile(status: controller.linkStatus),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('wizard_check_link_button'),
+                  onPressed: controller.linkStatus == SensorLinkStatus.checking
+                      ? null
+                      : controller.checkSensorLink,
+                  icon: const Icon(Icons.wifi_find_rounded),
+                  label: const Text('Check Link'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  key: const Key('wizard_continue_network_button'),
+                  onPressed: controller.linkStatus == SensorLinkStatus.connected
+                      ? controller.continueToNetwork
+                      : null,
+                  child: const Text('Continue'),
+                ),
+              ),
+            ],
+          ),
+          TextButton(
+            key: const Key('wizard_skip_provisioning_button'),
+            onPressed: controller.skipProvisioning,
+            child: Text(
+              'Sensor already configured? Skip to plant profile',
+              style: textTheme.labelMedium?.copyWith(
+                color: BotanicalColors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- Step 2
+
+  Widget _buildNetworkStep(AddPlantWizardController controller) {
+    final textTheme = Theme.of(context).textTheme;
+    final active = controller.step == WizardStep.network;
+    final done =
+        controller.step == WizardStep.plantProfile &&
+        !controller.skippedProvisioning;
+    final sending = controller.provisioningStatus == ProvisioningStatus.sending;
+    final succeeded =
+        controller.provisioningStatus == ProvisioningStatus.success;
+
+    return _StepCard(
+      key: const Key('wizard_step_network'),
+      number: 2,
+      title: 'Wi-Fi & Sync Network',
+      active: active,
+      done: done,
+      trailing: Text(
+        '2.4 GHz Only',
+        style: textTheme.labelSmall?.copyWith(
+          color: BotanicalColors.mutedSlate,
+        ),
+      ),
+      summary: controller.skippedProvisioning
+          ? 'Skipped'
+          : 'Sensor joins ${controller.provisionedSsid ?? 'your Wi-Fi'}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _FieldLabel('Network Name (SSID)'),
+          TextField(
+            key: const Key('wizard_ssid_field'),
+            controller: _ssidController,
+            enabled: !sending && !succeeded,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.wifi_rounded),
+              hintText: 'Home Wi-Fi name',
+            ),
+          ),
+          const SizedBox(height: 12),
+          _FieldLabel('Network Password'),
+          TextField(
+            key: const Key('wizard_password_field'),
+            controller: _passwordController,
+            enabled: !sending && !succeeded,
+            obscureText: !_passwordVisible,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              hintText: 'Wi-Fi password',
+              suffixIcon: IconButton(
+                tooltip: _passwordVisible ? 'Hide password' : 'Show password',
+                onPressed: () =>
+                    setState(() => _passwordVisible = !_passwordVisible),
+                icon: Icon(
+                  _passwordVisible
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _MessageBox.info(
+            'App automatically configures the sensor and registers MQTT '
+            'telemetry (${MqttConstants.sensorTopic(controller.plantEntityId)}) '
+            'in the background.',
+            icon: Icons.sync_alt_rounded,
+          ),
+          if (controller.provisioningError != null) ...[
+            const SizedBox(height: 12),
+            _MessageBox.error(controller.provisioningError!),
+          ],
+          if (succeeded) ...[
+            const SizedBox(height: 12),
+            _MessageBox.success(
+              'Sensor configured. It restarts and connects to '
+              '"${controller.provisionedSsid}". Reconnect this phone to your '
+              'home Wi-Fi and turn mobile data back on to choose the species.',
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (succeeded)
+            FilledButton(
+              key: const Key('wizard_continue_profile_button'),
+              onPressed: controller.continueToPlantProfile,
+              child: const Text('Continue'),
+            )
+          else
+            FilledButton.icon(
+              key: const Key('wizard_send_config_button'),
+              onPressed: sending
+                  ? null
+                  : () => controller.provisionSensor(
+                      ssid: _ssidController.text,
+                      password: _passwordController.text,
+                    ),
+              icon: sending
+                  ? const _ButtonSpinner()
+                  : const Icon(Icons.send_rounded),
+              label: const Text('Send to Sensor'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- Step 3
+
+  Widget _buildPlantProfileStep(AddPlantWizardController controller) {
+    final active = controller.step == WizardStep.plantProfile;
+    final selected = controller.selectedSpecies;
+
+    return _StepCard(
+      key: const Key('wizard_step_profile'),
+      number: 3,
+      title: 'Plant Profile & Placement',
+      active: active,
+      done: false,
+      summary: '',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (selected != null)
+            _SelectedSpeciesCard(
+              species: selected,
+              onChange: () {
+                _searchController.clear();
+                controller.clearSpecies();
+              },
+            )
+          else
+            _buildSpeciesSearch(controller),
+          const SizedBox(height: BotanicalTokens.spaceMd),
+          _FieldLabel('Plant Nickname'),
+          TextField(
+            key: const Key('wizard_nickname_field'),
+            controller: _nicknameController,
+            onChanged: controller.setNickname,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.local_florist_outlined),
+              hintText: selected?.displayPid ?? 'Living Room Monstera',
+            ),
+          ),
+          const SizedBox(height: BotanicalTokens.spaceMd),
+          _FieldLabel('Placement Zone'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final zone in placementZones)
+                ChoiceChip(
+                  key: Key('wizard_zone_$zone'),
+                  label: Text(zone),
+                  avatar: Icon(
+                    _zoneIcon(zone),
+                    size: 16,
+                    color: controller.placementZone == zone
+                        ? BotanicalColors.onPrimary
+                        : BotanicalColors.onSurface,
+                  ),
+                  selected: controller.placementZone == zone,
+                  onSelected: (_) => controller.setPlacementZone(zone),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpeciesSearch(AddPlantWizardController controller) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FieldLabel('Species (OpenPlantbook)'),
+        TextField(
+          key: const Key('wizard_species_search_field'),
+          controller: _searchController,
+          onChanged: _onSearchChanged,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (query) {
+            _searchDebounce?.cancel();
+            unawaited(controller.searchSpecies(query));
+          },
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search_rounded),
+            hintText: 'e.g. Monstera deliciosa',
+            suffixIcon: controller.isSearching
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        if (controller.searchError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            controller.searchError!,
+            style: textTheme.bodySmall?.copyWith(color: BotanicalColors.error),
+          ),
+        ],
+        if (controller.searchResults.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          BotanicalCard.mint(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final species in controller.searchResults)
+                  ListTile(
+                    key: Key('wizard_species_${species.pid}'),
+                    leading: const Icon(
+                      Icons.eco_outlined,
+                      color: BotanicalColors.primary,
+                    ),
+                    title: Text(
+                      species.displayPid,
+                      style: BotanicalTypography.speciesItalic,
+                    ),
+                    subtitle: species.category == null
+                        ? null
+                        : Text(species.category!),
+                    onTap: () => controller.selectSpecies(species),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  IconData _zoneIcon(String zone) => switch (zone) {
+    'Balcony' => Icons.balcony_outlined,
+    'Office' => Icons.desk_outlined,
+    _ => Icons.weekend_outlined,
+  };
+}
+
+// ------------------------------------------------------------------ Widgets
+
+class _WizardProgressHeader extends StatelessWidget {
+  const _WizardProgressHeader({required this.step});
+
+  final WizardStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final index = step.index + 1;
+    final (label, caption) = switch (step) {
+      WizardStep.hardwareSync => (
+        'Sensor Hardware Sync',
+        'Put your sensor into pairing mode and join its Wi-Fi.',
+      ),
+      WizardStep.network => (
+        'Hardware Provisioning',
+        'Pairing Wi-Fi telemetry and configuring cloud sync.',
+      ),
+      WizardStep.plantProfile => (
+        'Plant Profile',
+        'Choose the species, a nickname and where it lives.',
+      ),
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: textTheme.titleSmall)),
+            Text(
+              'Step $index of 3',
+              key: const Key('wizard_step_indicator'),
+              style: textTheme.labelLarge?.copyWith(
+                color: BotanicalColors.primary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BotanicalTokens.borderRadiusPill,
+          child: LinearProgressIndicator(
+            value: index / 3,
+            minHeight: 6,
+            color: BotanicalColors.primary,
+            backgroundColor: BotanicalColors.surfaceContainer,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(caption, style: textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _StepCard extends StatelessWidget {
+  const _StepCard({
+    required this.number,
+    required this.title,
+    required this.active,
+    required this.done,
+    required this.summary,
+    required this.child,
+    this.trailing,
+    super.key,
+  });
+
+  final int number;
+  final String title;
+  final bool active;
+  final bool done;
+  final String summary;
+  final Widget child;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Add Sensor & Plant')),
-      body: ListView(
-        padding: const EdgeInsets.all(BotanicalTokens.screenPadding),
+    return Opacity(
+      opacity: active || done ? 1 : 0.55,
+      child: BotanicalCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: active || done
+                        ? BotanicalColors.primary
+                        : BotanicalColors.mintHighlight,
+                    shape: BoxShape.circle,
+                  ),
+                  child: done
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: BotanicalColors.onPrimary,
+                        )
+                      : Text(
+                          '$number',
+                          style: textTheme.labelMedium?.copyWith(
+                            color: active
+                                ? BotanicalColors.onPrimary
+                                : BotanicalColors.primary,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(title, style: textTheme.titleMedium)),
+                ?trailing,
+              ],
+            ),
+            if (done && summary.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(summary, style: textTheme.bodySmall),
+            ],
+            if (active) ...[const SizedBox(height: 16), child],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SensorLinkTile extends StatelessWidget {
+  const _SensorLinkTile({required this.status});
+
+  final SensorLinkStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final (subtitle, icon, color) = switch (status) {
+      SensorLinkStatus.connected => (
+        'Hotspot link active',
+        Icons.check_circle_outline_rounded,
+        BotanicalColors.primary,
+      ),
+      SensorLinkStatus.checking => (
+        'Looking for the sensor…',
+        Icons.hourglass_top_rounded,
+        BotanicalColors.mutedSlate,
+      ),
+      SensorLinkStatus.notFound => (
+        'Sensor not found. Check the blue LED and the Wi-Fi connection.',
+        Icons.error_outline_rounded,
+        BotanicalColors.alertAmber,
+      ),
+      SensorLinkStatus.unknown => (
+        'Not connected yet',
+        Icons.radio_button_unchecked_rounded,
+        BotanicalColors.mutedSlate,
+      ),
+    };
+
+    return BotanicalCard.mint(
+      key: const Key('wizard_link_status'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
         children: [
-          Text('Guided Sensor Setup', style: textTheme.headlineMedium),
-          const SizedBox(height: 6),
-          Text(
-            'Pair your SOILSENS-V5W sensor in three steps and link a botanical species from OpenPlantbook.',
-            style: textTheme.bodyMedium,
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: BotanicalColors.secondaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.wifi_tethering_rounded,
+              size: 20,
+              color: BotanicalColors.primary,
+            ),
           ),
-          const SizedBox(height: BotanicalTokens.spaceLg),
-          const _WizardStepPreviewCard(
-            stepNumber: 1,
-            title: 'Sensor Hardware Sync',
-            description: 'Hold CAL and press TRG on SOILSENS-V5W, then connect to the sensor Wi-Fi AP (192.168.4.1).',
-            active: true,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  SensorConstants.accessPointSsid,
+                  style: textTheme.titleSmall,
+                ),
+                Text(subtitle, style: textTheme.bodySmall),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          const _WizardStepPreviewCard(
-            stepNumber: 2,
-            title: 'Wi-Fi & Sync Network',
-            description: 'Enter your 2.4 GHz Wi-Fi credentials. TerraPulse automatically configures MQTT telemetry in the background.',
+          Icon(icon, color: color),
+        ],
+      ),
+    );
+  }
+}
+
+class _SelectedSpeciesCard extends StatelessWidget {
+  const _SelectedSpeciesCard({required this.species, required this.onChange});
+
+  final PlantSpeciesSummary species;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return BotanicalCard.mint(
+      key: const Key('wizard_selected_species'),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: const BoxDecoration(
+              color: BotanicalColors.secondaryContainer,
+              borderRadius: BotanicalTokens.borderRadiusMd,
+            ),
+            child: const Icon(
+              Icons.eco_rounded,
+              color: BotanicalColors.primary,
+              size: 28,
+            ),
           ),
-          const SizedBox(height: 12),
-          const _WizardStepPreviewCard(
-            stepNumber: 3,
-            title: 'Plant Profile & Placement',
-            description: 'Search your plant species via OpenPlantbook, choose a custom name, and assign a room.',
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'OPENPLANTBOOK VERIFIED',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: BotanicalColors.primary,
+                          letterSpacing: 0.8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.verified_outlined,
+                      size: 14,
+                      color: BotanicalColors.primary,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  species.displayPid,
+                  style: BotanicalTypography.speciesItalic.copyWith(
+                    fontSize: 17,
+                  ),
+                ),
+                if (species.category != null)
+                  Text(species.category!, style: textTheme.bodySmall),
+              ],
+            ),
+          ),
+          TextButton(
+            key: const Key('wizard_change_species_button'),
+            onPressed: onChange,
+            child: const Text('Change'),
           ),
         ],
       ),
@@ -51,64 +801,120 @@ class AddPlantWizardScreen extends StatelessWidget {
   }
 }
 
-class _WizardStepPreviewCard extends StatelessWidget {
-  const _WizardStepPreviewCard({
-    required this.stepNumber,
-    required this.title,
-    required this.description,
-    this.active = false,
-  });
+class _NumberedInstruction extends StatelessWidget {
+  const _NumberedInstruction(this.number, this.text);
 
-  final int stepNumber;
-  final String title;
-  final String description;
-  final bool active;
+  final int number;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return BotanicalCard(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active
-                  ? BotanicalColors.primaryContainer
-                  : BotanicalColors.surfaceContainerLowest,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: active
-                    ? BotanicalColors.mintHighlight
-                    : BotanicalColors.botanicalBorder,
-                width: active ? 4 : 1.5,
-              ),
-            ),
+          SizedBox(
+            width: 22,
             child: Text(
-              '$stepNumber',
-              style: textTheme.labelMedium?.copyWith(
-                color: active
-                    ? BotanicalColors.onPrimary
-                    : BotanicalColors.mutedSlate,
+              '$number.',
+              style: textTheme.labelLarge?.copyWith(
+                color: BotanicalColors.primary,
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text(description, style: textTheme.bodyMedium),
-              ],
-            ),
-          ),
+          Expanded(child: Text(text, style: textTheme.bodyMedium)),
         ],
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+    );
+  }
+}
+
+class _MessageBox extends StatelessWidget {
+  const _MessageBox._(this.text, this.icon, this.background, this.foreground);
+
+  factory _MessageBox.info(String text, {IconData icon = Icons.info_outline}) =>
+      _MessageBox._(
+        text,
+        icon,
+        BotanicalColors.mintHighlight,
+        BotanicalColors.deepForest,
+      );
+
+  factory _MessageBox.success(String text) => _MessageBox._(
+    text,
+    Icons.check_circle_outline_rounded,
+    BotanicalColors.mintHighlight,
+    BotanicalColors.deepForest,
+  );
+
+  factory _MessageBox.error(String text) => _MessageBox._(
+    text,
+    Icons.error_outline_rounded,
+    BotanicalColors.errorContainer,
+    BotanicalColors.onErrorContainer,
+  );
+
+  final String text;
+  final IconData icon;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BotanicalTokens.borderRadiusMd,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: foreground),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: foreground),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ButtonSpinner extends StatelessWidget {
+  const _ButtonSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: BotanicalColors.onPrimary,
       ),
     );
   }

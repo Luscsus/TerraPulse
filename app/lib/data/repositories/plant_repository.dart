@@ -56,6 +56,12 @@ class PlantRepository {
     return plant;
   }
 
+  /// Removes every plant and its cached telemetry (account deletion).
+  Future<void> clearGarden() async {
+    await _plantBox.clear();
+    await _stateBox.clear();
+  }
+
   /// Saves a pre-built [PlantProfile] directly into Hive (e.g. demo mode or
   /// offline creation without querying OpenPlantbook).
   Future<void> savePlantProfile(PlantProfile plant) => _plantBox.put(plant);

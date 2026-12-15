@@ -1,6 +1,24 @@
 services:
+  mosquitto:
+    image: docker.io/library/eclipse-mosquitto:2
+    container_name: terrapulse-mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+      - "${MQTT_WS_PORT:-9001}:9001"
+    volumes:
+      - ./infra/mosquitto/config:/mosquitto/config:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -t 'terrapulse/healthcheck' -m 'ping' -q 0 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   timescaledb:
-    image: timescale/timescaledb:latest-pg16
+    image: docker.io/timescale/timescaledb:latest-pg16
     container_name: terrapulse-timescaledb
     restart: unless-stopped
     environment:
@@ -19,5 +37,99 @@ services:
       retries: 10
       start_period: 10s
 
+  telegraf:
+    image: docker.io/library/telegraf:1.32
+    container_name: terrapulse-telegraf
+    user: telegraf
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-terrapulse123}
+      POSTGRES_DB: ${POSTGRES_DB:-terrapulse}
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+    volumes:
+      - ./infra/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+
+  fastapi:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: terrapulse-api
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-terrapulse123}@timescaledb:5432/${POSTGRES_DB:-terrapulse}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["*"]}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Optional: Simulated sensors publishing telemetry over MQTT -> Mosquitto -> Telegraf -> TimescaleDB
+  # Start with: docker compose --profile simulator up -d
+  sensor-simulator:
+    profiles: ["simulator"]
+    build:
+      context: ./infra
+      dockerfile: Dockerfile.simulator
+    container_name: terrapulse-sensor-simulator
+    restart: unless-stopped
+    environment:
+      SIMULATOR_TRANSPORT: mqtt
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_TOPIC_PREFIX: terrapulse/sensors
+    command:
+      - python
+      - -u
+      - simulate_sensors.py
+      - live
+      - --transport
+      - mqtt
+      - --mqtt-host
+      - mosquitto
+      - --mqtt-port
+      - "1883"
+      - --interval
+      - "${SIMULATOR_INTERVAL_SECONDS:-30}"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+
+  # Optional: Standalone Python MQTT broker simulator (listens on MQTT_SIM_PORT -> writes directly to TimescaleDB)
+  # Useful when testing without Mosquitto + Telegraf:
+  #   docker compose --profile broker-sim up -d timescaledb mqtt-broker-simulator fastapi
+  mqtt-broker-simulator:
+    profiles: ["broker-sim"]
+    build:
+      context: ./infra
+      dockerfile: Dockerfile.simulator
+    container_name: terrapulse-mqtt-broker-simulator
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: 0.0.0.0
+      MQTT_PORT: "1883"
+      MQTT_TOPIC_PREFIX: terrapulse/sensors
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-terrapulse123}@timescaledb:5432/${POSTGRES_DB:-terrapulse}
+    ports:
+      - "${MQTT_SIM_PORT:-1883}:1883"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
 volumes:
   timescale_data:
+  mosquitto_data:
+  mosquitto_log:

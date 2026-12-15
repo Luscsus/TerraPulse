@@ -1,7 +1,7 @@
 # TerraPulse – Pametni sistem za spremljanje rasti in zdravja rastlin
 
 > **Predmet:** Razvoj vseprisotnih informacijskih rešitev (RVIR · 2026/2027), FERI, Univerza v Mariboru  
-> **Faza:** Načrtovanje, prototipna dokumentacija, začetna arhitektura in CI/CD
+> **Faza:** Delujoč prototip (Flutter mobilna aplikacija, FastAPI + TimescaleDB zaledje, avtomatizirani testi in CI/CD)
 
 ## 1. Člani ekipe
 * **Luka Grobelnik** *(Vodja projekta)*
@@ -33,24 +33,37 @@ Mobilna aplikacija **TerraPulse** uporabnikom omogoča celovito in preprosto spr
 
 ---
 
-## 5. Struktura repozitorija
+## 5. Struktura repozitorija in stanje implementacije
 
 ```text
 TerraPulse/
-├── .github/workflows/       # GitHub Actions CI/CD (Backend FastAPI + Flutter Android)
-├── app/                     # Mobilna aplikacija Flutter (Android)
-├── backend/                 # Zaledni REST API (FastAPI + pytest + Dockerfile)
+├── .github/workflows/       # GitHub Actions CI/CD (Backend FastAPI + Flutter Android APK)
+├── app/                     # Mobilna aplikacija Flutter (Android, Hive, GoRouter, 68 testov)
+├── backend/                 # Zaledni REST API (FastAPI + TimescaleDB + 33 pytest testov + Dockerfile)
+├── docker-compose.yml       # Lokalni zagon baze TimescaleDB (PostgreSQL 16)
 ├── dokumentacija/           # Projektna in prototipna dokumentacija (.md, .docx, mockupi, diagrami)
-├── infra/                   # Proxmox LXC namestitvena skripta (Mosquitto + Telegraf + TimescaleDB)
+├── infra/                   # Proxmox LXC skripta, SQL shema (init-db/01_init.sql) in simulator senzorjev
 ├── AGENTS.md                # Tehnični vodič arhitekture in podatkovnega protokola
-└── README.md                # Predstavitev projekta in kazalo dokumentacije
+└── README.md                # Predstavitev projekta, zagon in kazalo dokumentacije
 ```
+
+### Trenutno stanje implementacije (prototip)
+* **Mobilna aplikacija (`app/`):** implementiran celoten oblikovni sistem *Botanical Precision* in navigacija (`GoRouter`), *offline-first* lokalna shramba **Hive** (`LocalUserProfileBox`, `PlantProfileBox`, `CachedPlantStateBox`, `NotificationPreferencesBox`), HTTP odjemalci za FastAPI, OpenPlantbook in konfiguracijo senzorja, vsi ključni zasloni (*Empty Garden*, *3D Ambient Virtual Garden*, *My Plants*, *Plant Details* z grafi `24h`/`7d`/`30d`, 3-stopenjski čarovnik za dodajanje rastline ter *Settings* z obvestili in Firebase Auth) ter **68 avtomatiziranih testov** (`flutter analyze` brez napak).
+* **Zaledni sistem (`backend/`):** implementirane REST končne točke `GET /health`, `GET /plants/latest`, `GET /plants/{id}/history?range=24h|7d|30d` in `GET /plants/{id}/streaks` nad TimescaleDB hipertabelo ter neprekinjenimi agregati (`plant_metrics_hourly`, `plant_metrics_daily`) in **33 avtomatiziranih testov** (`pytest`).
+* **Podatkovna baza in simulacija (`docker-compose.yml`, `infra/`):** lokalni **TimescaleDB** v Docker/Podman vsebniku z avtomatsko inicializacijo sheme (`infra/init-db/01_init.sql`) ter skripta `infra/simulate_sensors.py` za polnjenje zgodovinskih (`backfill`) in sprotnih (`live`) meritev.
 
 ---
 
 ## 6. Lokalni zagon in CI/CD
 
-### Zaledni sistem (`backend/`)
+### 1. Podatkovna baza TimescaleDB (Docker / Podman)
+Iz korenske mape repozitorija zaženi TimescaleDB (vrata `5432`) in po želji napolni vzorčne podatke za zadnjih 14 dni:
+```bash
+docker compose up -d
+python infra/simulate_sensors.py backfill --days 14
+```
+
+### 2. Zaledni sistem (`backend/`)
 ```bash
 cd backend
 python -m venv .venv
@@ -60,12 +73,14 @@ pytest -v
 uvicorn app.main:app --reload --port 8000
 ```
 
-### Mobilna aplikacija (`app/`)
+### 3. Mobilna aplikacija (`app/`)
 ```bash
 cd app
 flutter pub get
 flutter analyze
 flutter test
+# Zagon na Android emulatorju z lokalnim zaledjem:
+flutter run --dart-define=TERRAPULSE_API_BASE_URL=http://10.0.2.2:8000
 ```
 
 ### GitHub Actions Workflows

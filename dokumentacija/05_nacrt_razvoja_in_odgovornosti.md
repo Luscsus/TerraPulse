@@ -30,9 +30,9 @@ Razvoj sistema **TerraPulse** je razdeljen v štiri zaporedne mejnike (*Mileston
 | Mejnik | Okvirno obdobje | Glavni cilji in rezultati (*Deliverables*) | Povezani GitHub Issues | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **M1: Zasnova, prototip, infrastruktura & CI** | November 2026 | Projektna zasnova, DPU in scenariji, 6 mockupov (Google Stitch), podatkovni model TimescaleDB + Hive, Proxmox LXC (`Mosquitto` + `Telegraf` + `TimescaleDB`), začetni Flutter in FastAPI skelet, delujoč GitHub Actions CI. | `#1`, `#2`, `#3` | ✅ Zaključeno |
-| **M2: Zaledni REST API & temelj aplikacije** | Konec novembra – sredina decembra 2026 | Povezava FastAPI na TimescaleDB in objava prek `api.lukadev.de`, končne točke `/plants/latest`, `/history`, `/streaks`, preverjanje aktivnosti senzorja; na Flutterju tema *Botanical Precision*, navigacija, lokalna baza Hive in API odjemalec. | `#4`, `#5`, `#6`, `#7`, `#8`, `#9`, `#10`, `#11` | 🔄 V načrtu |
-| **M3: Ključni zasloni & čarovnik za senzor** | Sredina decembra 2026 – začetek januarja 2027 | Seznam rastlin (*My Plants*), podrobnosti rastline z interaktivnimi grafi (`24h` / `7d` / `30d`) in OpenPlantbook pragovi, 3-stopenjski čarovnik za samodejno konfiguracijo senzorja `SOILSENS-V5W`. | `#13`, `#14`, `#15` | ⏳ Načrtovano |
-| **M4: 3D vrt, obvestila, Firebase & finalizacija** | Januar 2027 | Začetni zaslon (*Empty Garden*) in 3D ambientni virtualni vrt z dnevnimi nizi (*Streaks*), nastavitve s potisnimi obvestili in opcijsko Firebase Auth sinhronizacijo, celovito testiranje (end-to-end), končno poročilo in zagovor. | `#12`, `#16` | ⏳ Načrtovano |
+| **M2: Zaledni REST API & temelj aplikacije** | Konec novembra – sredina decembra 2026 | Povezava FastAPI na TimescaleDB (`docker-compose.yml` + `01_init.sql`), končne točke `/plants/latest`, `/history`, `/streaks`, tema *Botanical Precision*, navigacija (`GoRouter`), lokalna baza Hive in API odjemalci (FastAPI + OpenPlantbook). | `#4`, `#5`, `#6`, `#7`, `#8`, `#9`, `#10`, `#11` | 🔄 V zaključevanju (jedro implementirano) |
+| **M3: Ključni zasloni & čarovnik za senzor** | Sredina decembra 2026 – začetek januarja 2027 | Seznam rastlin (*My Plants*), podrobnosti rastline z interaktivnimi grafi (`24h` / `7d` / `30d`) in OpenPlantbook pragovi, 3-stopenjski čarovnik za samodejno konfiguracijo senzorja `SOILSENS-V5W`. | `#13`, `#14`, `#15` | ✅ Implementirano |
+| **M4: 3D vrt, obvestila, Firebase & finalizacija** | Januar 2027 | Začetni zaslon (*Empty Garden*) in 3D ambientni virtualni vrt z dnevnimi nizi (*Streaks*), nastavitve s potisnimi obvestili in opcijsko Firebase Auth sinhronizacijo, celovito testiranje (end-to-end), končno poročilo in zagovor. | `#12`, `#16` | 🔄 Funkcionalnosti implementirane, sledi E2E & zagovor |
 
 ---
 
@@ -58,16 +58,16 @@ Vsaka naloga (*GitHub Issue*) nosi vsaj eno **področno oznako** in eno **oznako
 | `#1` | IoT & Infrastruktura – Proxmox LXC, Mosquitto, Telegraf & TimescaleDB | `iot-infra` | `priority: high` | M1 | Luka Grobelnik | ✅ Zaprto |
 | `#2` | IoT & Zajem podatkov – Node-RED / MQTT tok | `iot-infra` | `priority: high` | M1 | Luka Grobelnik | ✅ Zaprto |
 | `#3` | Začetna zasnova projektov in CI/CD (GitHub Actions) | `iot-infra` | `priority: high` | M1 | Luka Grobelnik | ✅ Zaprto |
-| `#4` | Zaledna povezava na TimescaleDB in objava API-ja (`api.lukadev.de`) | `backend` | `priority: high` | M2 | Luka Grobelnik | 🟢 Odprto |
-| `#5` | Zadnje meritve in status rastlin (`GET /plants/latest`) | `backend` | `priority: high` | M2 | Luka Grobelnik | 🟢 Odprto |
-| `#6` | Zgodovinski grafi in agregati (`GET /plants/{id}/history`) | `backend` | `priority: high` | M2 | Luka Grobelnik | 🟢 Odprto |
-| `#7` | Sistem nizov (*Streaks*) in ocena zdravja (`GET /plants/{id}/streaks`) | `backend` | `priority: medium` | M2 | Luka Grobelnik | 🟢 Odprto |
-| `#8` | Preverjanje aktivnosti senzorja in dodajanje rastlin | `backend` | `priority: medium` | M2 | Luka Grobelnik | 🟢 Odprto |
-| `#9` | Dizajn sistem (*Botanical Precision*) in navigacija | `frontend` | `priority: high` | M2 | Jan Mrkonjič | 🟢 Odprto |
-| `#10` | Lokalna shramba (*offline-first* Hive) | `frontend` | `priority: high` | M2 | Matija Gusel | 🟢 Odprto |
-| `#11` | Povezava z zalednim API-jem in OpenPlantbook API | `frontend` | `priority: high` | M2 | Matija Gusel | 🟢 Odprto |
-| `#12` | Začetni zaslon (*Empty Garden*) in 3D Ambientni virtualni vrt | `frontend` | `priority: medium` | M4 | Jan Mrkonjič | 🟢 Odprto |
-| `#13` | Seznam rastlin (*My Plants*) | `frontend` | `priority: high` | M3 | Jan Mrkonjič | 🟢 Odprto |
-| `#14` | Podrobnosti rastline in zgodovinski grafi (`24h` / `7d` / `30d`) | `frontend` | `priority: high` | M3 | Jan Mrkonjič | 🟢 Odprto |
-| `#15` | Čarovnik za dodajanje novih rastlin in senzorja (`SOILSENS-V5W`) | `frontend` | `priority: medium` | M3 | Matija Gusel | 🟢 Odprto |
-| `#16` | Nastavitve, potisna obvestila in Firebase Auth | `frontend` | `priority: low` | M4 | Matija Gusel | 🟢 Odprto |
+| `#4` | Zaledna povezava na TimescaleDB in objava API-ja (`api.lukadev.de`) | `backend` | `priority: high` | M2 | Luka Grobelnik | 🔄 V teku (lokalna DB + Docker delujeta) |
+| `#5` | Zadnje meritve in status rastlin (`GET /plants/latest`) | `backend` | `priority: high` | M2 | Luka Grobelnik | ✅ Implementirano |
+| `#6` | Zgodovinski grafi in agregati (`GET /plants/{id}/history`) | `backend` | `priority: high` | M2 | Luka Grobelnik | ✅ Implementirano |
+| `#7` | Sistem nizov (*Streaks*) in ocena zdravja (`GET /plants/{id}/streaks`) | `backend` | `priority: medium` | M2 | Luka Grobelnik | ✅ Implementirano |
+| `#8` | Preverjanje aktivnosti senzorja in dodajanje rastlin | `backend` | `priority: medium` | M2 | Luka Grobelnik | 🔄 V teku |
+| `#9` | Dizajn sistem (*Botanical Precision*) in navigacija | `frontend` | `priority: high` | M2 | Jan Mrkonjič | ✅ Implementirano |
+| `#10` | Lokalna shramba (*offline-first* Hive) | `frontend` | `priority: high` | M2 | Matija Gusel | ✅ Implementirano (PR `#17`) |
+| `#11` | Povezava z zalednim API-jem in OpenPlantbook API | `frontend` | `priority: high` | M2 | Matija Gusel | ✅ Implementirano |
+| `#12` | Začetni zaslon (*Empty Garden*) in 3D Ambientni virtualni vrt | `frontend` | `priority: medium` | M4 | Jan Mrkonjič | ✅ Implementirano |
+| `#13` | Seznam rastlin (*My Plants*) | `frontend` | `priority: high` | M3 | Jan Mrkonjič | ✅ Implementirano |
+| `#14` | Podrobnosti rastline in zgodovinski grafi (`24h` / `7d` / `30d`) | `frontend` | `priority: high` | M3 | Jan Mrkonjič | ✅ Implementirano |
+| `#15` | Čarovnik za dodajanje novih rastlin in senzorja (`SOILSENS-V5W`) | `frontend` | `priority: medium` | M3 | Matija Gusel | ✅ Implementirano (PR `#18`) |
+| `#16` | Nastavitve, potisna obvestila in Firebase Auth | `frontend` | `priority: low` | M4 | Matija Gusel | ✅ Implementirano (PR `#19`) |

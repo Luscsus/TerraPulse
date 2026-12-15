@@ -55,6 +55,8 @@ import math
 import os
 import random
 import signal
+import socket
+import struct
 import sys
 import threading
 from dataclasses import dataclass
@@ -65,6 +67,10 @@ DEFAULT_DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql://postgres:terrapulse123@localhost:5432/terrapulse",
 )
+DEFAULT_MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
+DEFAULT_MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+DEFAULT_MQTT_TOPIC_PREFIX = os.getenv("MQTT_TOPIC_PREFIX", "terrapulse/sensors")
+DEFAULT_TRANSPORT = os.getenv("SIMULATOR_TRANSPORT", "db")
 
 # Daylight conversion constant: ~0.0185 umol/m^2/s per lux for natural indoor light
 LUX_TO_PPFD = 0.0185
@@ -751,6 +757,76 @@ def _restore_simulators_from_db(
                     )
 
 
+def _encode_mqtt_remaining_length(length: int) -> bytes:
+    out = bytearray()
+    while True:
+        encoded = length % 128
+        length //= 128
+        if length > 0:
+            encoded |= 0x80
+        out.append(encoded)
+        if length == 0:
+            break
+    return bytes(out)
+
+
+def _encode_mqtt_str(text: str) -> bytes:
+    raw = text.encode("utf-8")
+    return struct.pack("!H", len(raw)) + raw
+
+
+def _recv_exact(sock: socket.socket, size: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < size:
+        chunk = sock.recv(size - len(buf))
+        if not chunk:
+            raise ConnectionError("MQTT broker closed connection unexpectedly.")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def publish_mqtt_messages(
+    host: str,
+    port: int,
+    messages: Sequence[tuple[str, bytes]],
+    *,
+    client_id: str = "terrapulse-sensor-sim",
+    qos: int = 1,
+    timeout: float = 10.0,
+) -> None:
+    """Publish one or more MQTT 3.1.1 messages (QoS 0 or 1) over TCP."""
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        # CONNECT packet (MQTT 3.1.1, clean session, keepalive=60s)
+        connect_body = (
+            _encode_mqtt_str("MQTT")
+            + bytes([4, 0x02])
+            + struct.pack("!H", 60)
+            + _encode_mqtt_str(client_id)
+        )
+        sock.sendall(
+            bytes([0x10]) + _encode_mqtt_remaining_length(len(connect_body)) + connect_body
+        )
+        connack = _recv_exact(sock, 4)
+        if connack[0] != 0x20 or connack[3] != 0x00:
+            raise ConnectionError(f"MQTT CONNACK rejected connection: {connack!r}")
+
+        for packet_id, (topic, payload) in enumerate(messages, start=1):
+            pkt_id = ((packet_id - 1) % 65535) + 1
+            header_byte = 0x30 | ((qos & 0x03) << 1)
+            body = _encode_mqtt_str(topic)
+            if qos > 0:
+                body += struct.pack("!H", pkt_id)
+            body += payload
+            sock.sendall(bytes([header_byte]) + _encode_mqtt_remaining_length(len(body)) + body)
+            if qos == 1:
+                puback = _recv_exact(sock, 4)
+                if puback[0] != 0x40:
+                    raise ConnectionError(f"Expected MQTT PUBACK, got {puback!r}")
+
+        # DISCONNECT
+        sock.sendall(bytes([0xE0, 0x00]))
+
+
 def simulate_live_sensors(
     *,
     database_url: str = DEFAULT_DATABASE_URL,
@@ -760,6 +836,10 @@ def simulate_live_sensors(
     seed: int | None = None,
     resume_from_db: bool = True,
     dry_run: bool = False,
+    transport: str = DEFAULT_TRANSPORT,
+    mqtt_host: str = DEFAULT_MQTT_HOST,
+    mqtt_port: int = DEFAULT_MQTT_PORT,
+    mqtt_topic_prefix: str = DEFAULT_MQTT_TOPIC_PREFIX,
     stop_event: threading.Event | None = None,
     on_reading: Callable[[datetime, dict[str, Any]], None] | None = None,
 ) -> int:
@@ -769,25 +849,17 @@ def simulate_live_sensors(
     (default: ``3600.0`` seconds = 1 hour) before each subsequent reading until
     interrupted (SIGINT/SIGTERM) or ``max_iterations`` is reached.
 
-    Args:
-        database_url: PostgreSQL/TimescaleDB connection URI.
-        sensors: One or more ``SensorConfig`` definitions to simulate.
-        interval_seconds: Delay between emissions in seconds (default 3600s).
-        max_iterations: Optional cap on hourly cycles (None = run indefinitely).
-        seed: Optional random seed for reproducible simulation.
-        resume_from_db: Load latest stored sensor state from TimescaleDB before
-            starting so live readings continue seamlessly after a backfill.
-        dry_run: When True, prints/emits readings without writing to TimescaleDB.
-        stop_event: Optional ``threading.Event`` for programmatic shutdown.
-        on_reading: Optional callback invoked with ``(timestamp, payload)``.
-
-    Returns:
-        Total number of sensor readings emitted.
+    Supports two transports:
+    - ``"db"``: writes directly to TimescaleDB (legacy/local mode).
+    - ``"mqtt"``: publishes QoS 1 JSON payloads to
+      ``<mqtt_topic_prefix>/<plant_entity_id>`` on ``mqtt_host:mqtt_port``.
     """
     if interval_seconds <= 0:
         raise ValueError("interval_seconds must be greater than 0.")
     if not sensors:
         raise ValueError("At least one sensor must be configured.")
+    if transport not in ("db", "mqtt"):
+        raise ValueError("transport must be 'db' or 'mqtt'.")
 
     base_rng = random.Random(seed)
     simulators = [
@@ -798,7 +870,7 @@ def simulate_live_sensors(
         for sensor in sensors
     ]
 
-    if not dry_run and resume_from_db:
+    if not dry_run and transport == "db" and resume_from_db:
         _restore_simulators_from_db(database_url, simulators)
 
     shutdown = stop_event or threading.Event()
@@ -815,24 +887,33 @@ def simulate_live_sensors(
 
     emitted_count = 0
     iteration = 0
-    psycopg = None if dry_run else _import_psycopg()
+    psycopg = None if (dry_run or transport != "db") else _import_psycopg()
+    topic_prefix = mqtt_topic_prefix.rstrip("/")
 
+    target_desc = (
+        " [dry-run]"
+        if dry_run
+        else (f" via MQTT ({mqtt_host}:{mqtt_port})" if transport == "mqtt" else " via TimescaleDB")
+    )
     logger.info(
         "Starting live simulation for %d sensor(s) every %.0fs%s",
         len(simulators),
         interval_seconds,
-        " [dry-run]" if dry_run else "",
+        target_desc,
     )
 
     try:
         while not shutdown.is_set():
             now = datetime.now(timezone.utc)
             rows: list[dict[str, Any]] = []
+            mqtt_batch: list[tuple[str, bytes]] = []
 
             for sim in simulators:
                 payload = sim.step(now)
                 emitted_count += 1
                 rows.append({"time": now, **payload})
+                topic = f"{topic_prefix}/{sim.config.plant_entity_id}"
+                mqtt_batch.append((topic, json.dumps(payload).encode("utf-8")))
 
                 if on_reading is not None:
                     on_reading(now, payload)
@@ -843,11 +924,14 @@ def simulate_live_sensors(
                         json.dumps(payload),
                     )
 
-            if not dry_run and psycopg is not None:
-                with psycopg.connect(database_url) as conn:
-                    with conn.cursor() as cur:
-                        cur.executemany(INSERT_METRIC_SQL, rows)
-                    conn.commit()
+            if not dry_run:
+                if transport == "mqtt":
+                    publish_mqtt_messages(mqtt_host, mqtt_port, mqtt_batch, qos=1)
+                elif psycopg is not None:
+                    with psycopg.connect(database_url) as conn:
+                        with conn.cursor() as cur:
+                            cur.executemany(INSERT_METRIC_SQL, rows)
+                        conn.commit()
 
             iteration += 1
             if max_iterations is not None and iteration >= max_iterations:
@@ -990,6 +1074,28 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not resume initial moisture/battery/DLI from latest DB row.",
     )
+    live_parser.add_argument(
+        "--transport",
+        choices=("db", "mqtt"),
+        default=DEFAULT_TRANSPORT,
+        help="Delivery target: 'mqtt' (publish to MQTT broker) or 'db' (direct TimescaleDB). Default: $SIMULATOR_TRANSPORT or db.",
+    )
+    live_parser.add_argument(
+        "--mqtt-host",
+        default=DEFAULT_MQTT_HOST,
+        help="MQTT broker host when using --transport mqtt (default: $MQTT_HOST or localhost).",
+    )
+    live_parser.add_argument(
+        "--mqtt-port",
+        type=int,
+        default=DEFAULT_MQTT_PORT,
+        help="MQTT broker TCP port when using --transport mqtt (default: $MQTT_PORT or 1883).",
+    )
+    live_parser.add_argument(
+        "--mqtt-topic-prefix",
+        default=DEFAULT_MQTT_TOPIC_PREFIX,
+        help="MQTT topic prefix (default: $MQTT_TOPIC_PREFIX or terrapulse/sensors).",
+    )
 
     return parser
 
@@ -1045,6 +1151,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             seed=args.seed,
             resume_from_db=not args.no_resume,
             dry_run=args.dry_run,
+            transport=args.transport,
+            mqtt_host=args.mqtt_host,
+            mqtt_port=args.mqtt_port,
+            mqtt_topic_prefix=args.mqtt_topic_prefix,
         )
         return 0
 

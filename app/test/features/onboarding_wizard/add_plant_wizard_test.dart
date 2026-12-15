@@ -11,11 +11,14 @@ import 'package:terrapulse_app/core/navigation/app_routes.dart';
 import 'package:terrapulse_app/core/network/open_plantbook_client.dart';
 import 'package:terrapulse_app/core/network/sensor_provisioning_client.dart';
 import 'package:terrapulse_app/core/theme/botanical_theme.dart';
+import 'package:terrapulse_app/data/local/cached_plant_state_box.dart';
 import 'package:terrapulse_app/data/local/hive_storage.dart';
 import 'package:terrapulse_app/data/local/plant_profile_box.dart';
 import 'package:terrapulse_app/data/repositories/plant_repository.dart';
 import 'package:terrapulse_app/features/onboarding_wizard/add_plant_wizard_controller.dart';
 import 'package:terrapulse_app/features/onboarding_wizard/add_plant_wizard_screen.dart';
+import 'package:terrapulse_app/features/plants/plant_details_presenter.dart';
+import 'package:terrapulse_app/features/plants/plant_status_presenter.dart';
 
 http.Response _json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
@@ -323,6 +326,171 @@ void main() {
       final stored = plants.getPlant('usr_1a2b3c4d_s01')!;
       expect(stored.customName, 'Living Room Monstera');
       expect(stored.placementZone, 'Office');
+    });
+
+    testWidgets(
+      'shows MQTT flow illustration in step 2 and allows one-tap known plant pick without OpenPlantbook credentials',
+      (tester) async {
+        final offlineRepo = PlantRepository(
+          plantBox: HiveStorage.plantProfileBox,
+          stateBox: HiveStorage.cachedPlantStateBox,
+          openPlantbookClient: OpenPlantbookClient(
+            clientId: '',
+            clientSecret: '',
+          ),
+        );
+        final controller = AddPlantWizardController(
+          provisioningClient: _sensor(),
+          plantRepository: offlineRepo,
+          localUserId: 'usr_demo',
+        );
+        _usePhoneSurface(tester);
+        await tester.pumpWidget(wrap(controller));
+
+        // Step 1 -> Step 2
+        await tester.runAsync(controller.checkSensorLink);
+        await tester.pump();
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('wizard_continue_network_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('wizard_mqtt_flow_illustration')),
+          findsOneWidget,
+        );
+
+        // Step 2 -> Step 3 via skip/provision
+        await tester.enterText(
+          find.byKey(const Key('wizard_ssid_field')),
+          'HomeWiFi',
+        );
+        await tester.runAsync(
+          () => controller.provisionSensor(ssid: 'HomeWiFi', password: 'pw'),
+        );
+        await tester.pump();
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('wizard_continue_profile_button')),
+        );
+        await tester.pumpAndSettle();
+
+        // One-tap pick from Popular Known Plants
+        expect(
+          find.byKey(const Key('wizard_popular_species_list')),
+          findsOneWidget,
+        );
+        final pothosChip = find.byKey(
+          const Key('wizard_popular_epipremnum aureum'),
+        );
+        await tester.ensureVisible(pothosChip);
+        await tester.pump();
+        await tester.runAsync(() async {
+          await tester.tap(pothosChip);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('wizard_thresholds_preview')),
+          findsOneWidget,
+        );
+
+        final save = find.byKey(const Key('wizard_save_button'));
+        await tester.ensureVisible(save);
+        await tester.pump();
+        await tester.runAsync(() async {
+          await tester.tap(save);
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        });
+        await tester.pumpAndSettle();
+
+        final stored = offlineRepo.getPlant('usr_demo_s01')!;
+        expect(stored.speciesPid, 'epipremnum aureum');
+        expect(stored.minSoilMoist, 20.0);
+        expect(stored.maxSoilMoist, 60.0);
+        expect(stored.minTemp, 15.0);
+        expect(stored.maxTemp, 30.0);
+        expect(stored.minEnvHumid, 35.0);
+        expect(stored.maxEnvHumid, 80.0);
+        expect(stored.minDli, closeTo(3.6, 0.01));
+      },
+    );
+  });
+
+  group('OpenPlantbook threshold evaluators', () {
+    const plant = PlantProfile(
+      plantEntityId: 'usr_test_s01',
+      customName: 'Monstera',
+      placementZone: 'Living Room',
+      speciesPid: 'monstera deliciosa',
+      imageUrl: '',
+      avatarStyleId: 0,
+      minSoilMoist: 20,
+      maxSoilMoist: 60,
+      minTemp: 15,
+      maxTemp: 30,
+      minEnvHumid: 40,
+      maxEnvHumid: 80,
+      minLightLux: 800,
+      maxLightLux: 20000,
+      minDli: 5.4,
+      maxDli: 19.8,
+    );
+
+    CachedPlantState stateWith({
+      double moisture = 45,
+      double temp = 22,
+      double humidity = 55,
+      double dli = 10,
+    }) => CachedPlantState(
+      plantEntityId: 'usr_test_s01',
+      lastUpdated: DateTime.utc(2026, 12, 15),
+      plantState: 'ok',
+      soilMoisture: moisture,
+      temperature: temp,
+      airHumidity: humidity,
+      illuminance: 2000,
+      dli: dli,
+      vpd: 1.0,
+      battery: 90,
+      healthScorePercent: 95,
+    );
+
+    test('evaluates temperature, humidity, and DLI thresholds', () {
+      expect(
+        evaluatePlantStatus(plant, stateWith()).severity,
+        PlantCareSeverity.healthy,
+      );
+      expect(
+        evaluatePlantStatus(plant, stateWith(temp: 10)).badgeLabel,
+        contains('Too Cold'),
+      );
+      expect(
+        evaluatePlantStatus(plant, stateWith(humidity: 25)).badgeLabel,
+        contains('Dry Air'),
+      );
+      expect(
+        evaluatePlantStatus(plant, stateWith(dli: 1.5)).badgeLabel,
+        contains('Low Light'),
+      );
+
+      final humidityInsight = buildConditionInsight(
+        plant: plant,
+        state: stateWith(humidity: 25),
+        streaks: null,
+      );
+      expect(humidityInsight.isWarning, isTrue);
+      expect(humidityInsight.title, 'Low Air Humidity');
+
+      final lightInsight = buildConditionInsight(
+        plant: plant,
+        state: stateWith(dli: 1.5),
+        streaks: null,
+      );
+      expect(lightInsight.isWarning, isTrue);
+      expect(lightInsight.title, 'Insufficient Daily Light');
     });
   });
 }

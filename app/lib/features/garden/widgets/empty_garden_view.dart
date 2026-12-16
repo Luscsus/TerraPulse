@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/botanical_colors.dart';
+import '../../../core/theme/botanical_motion.dart';
 import '../../../core/theme/botanical_tokens.dart';
 import '../../../core/widgets/botanical_card.dart';
 import '../../../core/widgets/telemetry_status_badge.dart';
@@ -14,12 +17,17 @@ class EmptyGardenView extends StatelessWidget {
     required this.onSimulateDemo,
     super.key,
     this.isSimulating = false,
+    this.animateAmbient,
   });
 
   final String displayName;
   final VoidCallback onAddFirstPlant;
   final VoidCallback onSimulateDemo;
   final bool isSimulating;
+
+  /// Explicitly enables or disables the ambient sunlit illustration loop.
+  /// Defaults to [BotanicalMotion.shouldRunAmbientLoop].
+  final bool? animateAmbient;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +101,9 @@ class EmptyGardenView extends StatelessWidget {
                   width: double.infinity,
                   child: ClipRRect(
                     borderRadius: BotanicalTokens.borderRadiusXl,
-                    child: CustomPaint(painter: _EmptyPotIllustrationPainter()),
+                    child: _AnimatedEmptyPotIllustration(
+                      animate: animateAmbient,
+                    ),
                   ),
                 ),
                 const SizedBox(height: BotanicalTokens.spaceLg),
@@ -226,12 +236,95 @@ class EmptyGardenView extends StatelessWidget {
   }
 }
 
+class _AnimatedEmptyPotIllustration extends StatefulWidget {
+  const _AnimatedEmptyPotIllustration({this.animate});
+
+  final bool? animate;
+
+  @override
+  State<_AnimatedEmptyPotIllustration> createState() =>
+      _AnimatedEmptyPotIllustrationState();
+}
+
+class _AnimatedEmptyPotIllustrationState
+    extends State<_AnimatedEmptyPotIllustration>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _isLooping = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncController();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedEmptyPotIllustration oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animate != widget.animate) {
+      _syncController();
+    }
+  }
+
+  void _syncController() {
+    final shouldLoop =
+        !BotanicalMotion.reduceMotion(context) &&
+        (widget.animate ?? BotanicalMotion.shouldRunAmbientLoop(context));
+    if (shouldLoop == _isLooping) {
+      return;
+    }
+    _isLooping = shouldLoop;
+    if (shouldLoop) {
+      _controller ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 5200),
+      )..repeat();
+    } else {
+      _controller?.dispose();
+      _controller = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      return const CustomPaint(painter: _EmptyPotIllustrationPainter(phase: 0));
+    }
+
+    return AnimatedBuilder(
+      key: const Key('empty_garden_animated_illustration'),
+      animation: controller,
+      builder: (context, _) {
+        return CustomPaint(
+          painter: _EmptyPotIllustrationPainter(
+            phase: controller.value * 2 * math.pi,
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Custom sunlit windowsill & terracotta pot illustration matching
-/// `01_empty_garden.png`.
+/// `01_empty_garden.png`, with gentle breathing sunlight, floating botanical
+/// sparkles, and a pulsing warm seed glow waiting to sprout.
 class _EmptyPotIllustrationPainter extends CustomPainter {
+  const _EmptyPotIllustrationPainter({required this.phase});
+
+  final double phase;
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final breath = 0.5 + 0.5 * math.sin(phase);
+    final drift = math.sin(phase) * 4.5;
 
     // Soft mint-cream backdrop
     final bgPaint = Paint()
@@ -242,20 +335,21 @@ class _EmptyPotIllustrationPainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRect(rect, bgPaint);
 
-    // Diagonal sunbeam ray
+    // Gently breathing diagonal sunbeam ray
+    final rayShift = math.sin(phase * 0.5) * 6.0;
     final sunbeamPath = Path()
-      ..moveTo(size.width * 0.28, 0)
-      ..lineTo(size.width * 0.72, 0)
-      ..lineTo(size.width * 0.90, size.height)
-      ..lineTo(size.width * 0.44, size.height)
+      ..moveTo(size.width * 0.28 + rayShift, 0)
+      ..lineTo(size.width * 0.72 + rayShift, 0)
+      ..lineTo(size.width * 0.90 + rayShift * 0.6, size.height)
+      ..lineTo(size.width * 0.44 + rayShift * 0.6, size.height)
       ..close();
     final sunbeamPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xFFFFF5CC).withValues(alpha: 0.75),
-          const Color(0xFFFFF5CC).withValues(alpha: 0.12),
+          const Color(0xFFFFF5CC).withValues(alpha: 0.66 + 0.18 * breath),
+          const Color(0xFFFFF5CC).withValues(alpha: 0.10 + 0.06 * breath),
         ],
       ).createShader(rect);
     canvas.drawPath(sunbeamPath, sunbeamPaint);
@@ -326,34 +420,41 @@ class _EmptyPotIllustrationPainter extends CustomPainter {
       Paint()..color = const Color(0xFFEA8A6E),
     );
 
-    // Soil oval + tiny seed glow waiting to sprout
+    // Soil oval + pulsing warm seed glow waiting to sprout
     canvas.drawOval(
       Rect.fromCenter(center: Offset(cx, potTopY + 3), width: 48, height: 10),
       Paint()..color = const Color(0xFF5A3E36),
     );
     canvas.drawCircle(
       Offset(cx, potTopY + 3),
-      4.5,
+      7.5 + 3.5 * breath,
+      Paint()
+        ..color = const Color(0xFFFFD56B)
+            .withValues(alpha: 0.16 + 0.18 * breath),
+    );
+    canvas.drawCircle(
+      Offset(cx, potTopY + 3),
+      4.2 + 0.9 * breath,
       Paint()..color = const Color(0xFFFFD56B),
     );
 
     // Floating warm botanical sparkles
     _drawSparkle(
       canvas,
-      Offset(cx + 38, potTopY - 22),
-      6,
-      const Color(0xFFF5A623),
+      Offset(cx + 38, potTopY - 22 - drift),
+      5.4 + 1.2 * breath,
+      const Color(0xFFF5A623).withValues(alpha: 0.78 + 0.22 * breath),
     );
     _drawSparkle(
       canvas,
-      Offset(cx - 46, potTopY - 12),
-      4.5,
-      const Color(0xFF4CAF78),
+      Offset(cx - 46, potTopY - 12 + drift * 0.8),
+      4.0 + 1.0 * (1.0 - breath),
+      const Color(0xFF4CAF78).withValues(alpha: 0.75 + 0.25 * (1.0 - breath)),
     );
     canvas.drawCircle(
-      Offset(cx + 52, potTopY + 14),
-      3,
-      Paint()..color = const Color(0xFFF7C948),
+      Offset(cx + 52, potTopY + 14 + math.cos(phase) * 3.5),
+      2.6 + 0.6 * breath,
+      Paint()..color = const Color(0xFFF7C948).withValues(alpha: 0.75),
     );
   }
 
@@ -369,5 +470,6 @@ class _EmptyPotIllustrationPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _EmptyPotIllustrationPainter oldDelegate) =>
+      oldDelegate.phase != phase;
 }

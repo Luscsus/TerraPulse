@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rich Botanical Precision deep emerald gradient backdrop -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="14"
+                android:startY="10"
+                android:endX="98"
+                android:endY="102"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#1E7A4C" />
+                <item android:offset="0.55" android:color="#006037" />
+                <item android:offset="1.0" android:color="#003D22" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft ambient botanical glow halo -->
+    <path android:pathData="M54,18 A36,36 0 1,0 54,90 A36,36 0 1,0 54,18 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="36"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#3081D9A2" />
+                <item android:offset="1.0" android:color="#0081D9A2" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle concentric telemetry pulse rings -->
+    <path
+        android:pathData="M54,22 A32,32 0 1,0 54,86 A32,32 0 1,0 54,22 Z"
+        android:strokeWidth="0.9"
+        android:strokeColor="#22B1F2BE" />
+    <path
+        android:pathData="M54,12 A42,42 0 1,0 54,96 A42,42 0 1,0 54,12 Z"
+        android:strokeWidth="0.8"
+        android:strokeColor="#16B1F2BE" />
+</vector>

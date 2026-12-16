@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/botanical_colors.dart';
+import '../theme/botanical_icons.dart';
+import 'botanical_pressable.dart';
 
 /// Branded top header matching the Stitch mockups (`Garden`, `Plants`, `Settings`).
 class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -42,14 +44,27 @@ class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
             Container(
               width: 40,
               height: 40,
-              decoration: const BoxDecoration(
-                color: BotanicalColors.secondaryContainer,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    BotanicalColors.secondaryContainer,
+                    BotanicalColors.mintHighlight,
+                  ],
+                ),
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: BotanicalColors.primary.withValues(alpha: 0.14),
+                ),
               ),
-              child: const Icon(
-                Icons.local_florist_outlined,
-                color: BotanicalColors.primary,
-                size: 22,
+              child: const Center(
+                child: BotanicalIcon(
+                  BotanicalGlyph.brandLeaf,
+                  color: BotanicalColors.primary,
+                  size: 20,
+                  fillProgress: 1.0,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -85,21 +100,27 @@ class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
               icon: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  const Icon(
-                    Icons.notifications_none_rounded,
+                  BotanicalIcon(
+                    hasUnreadAlert
+                        ? BotanicalGlyph.notificationsAlert
+                        : BotanicalGlyph.notifications,
                     color: BotanicalColors.onSurface,
-                    size: 24,
+                    size: 22,
                   ),
                   if (hasUnreadAlert)
                     Positioned(
-                      right: 1,
-                      top: 1,
+                      right: 0,
+                      top: 0,
                       child: Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: BotanicalColors.alertAmber,
                           shape: BoxShape.circle,
+                          border: Border.all(
+                            color: BotanicalColors.surface,
+                            width: 1.2,
+                          ),
                         ),
                       ),
                     ),
@@ -107,20 +128,25 @@ class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Material(
-              color: BotanicalColors.primary,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const Key('appbar_profile_button'),
-                onTap: onProfileTap,
-                child: const SizedBox(
-                  width: 38,
-                  height: 38,
-                  child: Icon(
-                    Icons.person_outline_rounded,
-                    color: BotanicalColors.onPrimary,
-                    size: 20,
+            BotanicalPressable(
+              enabled: onProfileTap != null,
+              child: Material(
+                color: BotanicalColors.primary,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const Key('appbar_profile_button'),
+                  onTap: onProfileTap,
+                  child: const SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Center(
+                      child: BotanicalIcon(
+                        BotanicalGlyph.profile,
+                        color: BotanicalColors.onPrimary,
+                        size: 19,
+                      ),
+                    ),
                   ),
                 ),
               ),

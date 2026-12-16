@@ -2,16 +2,23 @@ import 'package:terrapulse_app/core/network/cloud_auth_service.dart';
 import 'package:terrapulse_app/core/notifications/local_notifier.dart';
 import 'package:terrapulse_app/data/local/plant_profile_box.dart';
 
-/// In-memory [CloudAuthService] with one known account.
+/// In-memory [CloudAuthService] standing in for Google Sign-In.
 class FakeCloudAuthService implements CloudAuthService {
   FakeCloudAuthService({
     this.email = 'matija@example.com',
-    this.password = 'secret1',
+    this.displayName = 'Matija Gusel',
   });
 
   final String email;
-  final String password;
+  final String? displayName;
   CloudUser? _user;
+
+  /// Next sign-in behaves as if the user closed the account picker.
+  bool cancelNextSignIn = false;
+
+  /// Next sign-in fails with a configuration error.
+  bool failNextSignIn = false;
+
   bool requireRecentLogin = false;
   int deleted = 0;
 
@@ -19,24 +26,24 @@ class FakeCloudAuthService implements CloudAuthService {
   CloudUser? get currentUser => _user;
 
   @override
-  Future<CloudUser> signIn({
-    required String email,
-    required String password,
-  }) async {
-    if (email != this.email || password != this.password) {
+  Future<CloudUser?> signInWithGoogle() async {
+    if (cancelNextSignIn) {
+      cancelNextSignIn = false;
+      return null;
+    }
+    if (failNextSignIn) {
+      failNextSignIn = false;
       throw const CloudAuthException(
-        'Wrong email or password.',
-        code: 'invalid-credential',
+        'Google Sign-In is not set up for this build of the app.',
+        code: 'google-clientConfigurationError',
       );
     }
-    return _user = CloudUser(uid: 'uid_123', email: email);
+    return _user = CloudUser(
+      uid: 'uid_123',
+      email: email,
+      displayName: displayName,
+    );
   }
-
-  @override
-  Future<CloudUser> register({
-    required String email,
-    required String password,
-  }) async => _user = CloudUser(uid: 'uid_new', email: email);
 
   @override
   Future<void> signOut() async => _user = null;
@@ -45,7 +52,7 @@ class FakeCloudAuthService implements CloudAuthService {
   Future<void> deleteAccount() async {
     if (requireRecentLogin) {
       throw const CloudAuthException(
-        'For security, sign in again before deleting your account.',
+        'Confirm your Google account to delete it.',
         code: 'requires-recent-login',
       );
     }

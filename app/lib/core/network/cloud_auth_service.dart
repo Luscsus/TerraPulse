@@ -1,14 +1,18 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../constants/firebase_constants.dart';
 
 /// Signed-in Firebase account.
 class CloudUser {
-  const CloudUser({required this.uid, this.email});
+  const CloudUser({required this.uid, this.email, this.displayName});
 
   final String uid;
   final String? email;
+
+  /// Name of the Google account, if it has one.
+  final String? displayName;
 }
 
 /// Error from the cloud account service with a message for the user.
@@ -17,7 +21,7 @@ class CloudAuthException implements Exception {
 
   final String message;
 
-  /// Firebase error code, e.g. `wrong-password` or `requires-recent-login`.
+  /// Firebase or Google Sign-In error code, e.g. `requires-recent-login`.
   final String? code;
 
   bool get requiresRecentLogin => code == 'requires-recent-login';
@@ -26,31 +30,35 @@ class CloudAuthException implements Exception {
   String toString() => 'CloudAuthException($code): $message';
 }
 
-/// Optional cloud account (sign in, sync, log out, delete account).
+/// Optional cloud account (Google sign in, sync, log out, delete account).
 ///
 /// Implemented by [FirebaseCloudAuthService]; tests use in-memory fakes.
 abstract interface class CloudAuthService {
   CloudUser? get currentUser;
 
-  Future<CloudUser> signIn({required String email, required String password});
-
-  Future<CloudUser> register({required String email, required String password});
+  /// Shows the Google account picker and signs in to Firebase with the chosen
+  /// account. Returns `null` when the user closes the picker.
+  Future<CloudUser?> signInWithGoogle();
 
   Future<void> signOut();
 
-  /// Deletes the signed-in Firebase account.
+  /// Deletes the signed-in Firebase account, asking the user to confirm their
+  /// Google account again when Firebase requires a recent sign-in.
   Future<void> deleteAccount();
 }
 
-/// [CloudAuthService] backed by Firebase Authentication (email/password).
+/// [CloudAuthService] backed by Firebase Authentication with Google Sign-In
+/// (Issue #36).
 class FirebaseCloudAuthService implements CloudAuthService {
-  FirebaseCloudAuthService(this._auth);
+  FirebaseCloudAuthService(this._auth, this._google);
 
   final FirebaseAuth _auth;
+  final GoogleSignIn _google;
 
-  /// Initializes Firebase with [FirebaseConstants]. Returns `null` when
-  /// Firebase cannot start (e.g. no Google Play services), so the app keeps
-  /// working with the local Hive profile only.
+  /// Initializes Firebase with [FirebaseConstants] and Google Sign-In with the
+  /// project's web client. Returns `null` when Firebase cannot start (e.g. no
+  /// Google Play services), so the app keeps working with the local Hive
+  /// profile only.
   static Future<FirebaseCloudAuthService?> initialize() async {
     try {
       if (Firebase.apps.isEmpty) {
@@ -64,7 +72,13 @@ class FirebaseCloudAuthService implements CloudAuthService {
           ),
         );
       }
-      return FirebaseCloudAuthService(FirebaseAuth.instance);
+      await GoogleSignIn.instance.initialize(
+        serverClientId: FirebaseConstants.googleWebClientId,
+      );
+      return FirebaseCloudAuthService(
+        FirebaseAuth.instance,
+        GoogleSignIn.instance,
+      );
     } on Exception {
       return null;
     }
@@ -74,29 +88,20 @@ class FirebaseCloudAuthService implements CloudAuthService {
   CloudUser? get currentUser => _toCloudUser(_auth.currentUser);
 
   @override
-  Future<CloudUser> signIn({required String email, required String password}) =>
-      _run(() async {
-        final credential = await _auth.signInWithEmailAndPassword(
-          email: email.trim(),
-          password: password,
-        );
-        return _toCloudUser(credential.user)!;
-      });
-
-  @override
-  Future<CloudUser> register({
-    required String email,
-    required String password,
-  }) => _run(() async {
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-    return _toCloudUser(credential.user)!;
+  Future<CloudUser?> signInWithGoogle() => _run(() async {
+    final credential = await _googleCredential();
+    if (credential == null) {
+      return null;
+    }
+    final result = await _auth.signInWithCredential(credential);
+    return _toCloudUser(result.user);
   });
 
   @override
-  Future<void> signOut() => _run(_auth.signOut);
+  Future<void> signOut() => _run(() async {
+    await _google.signOut();
+    await _auth.signOut();
+  });
 
   @override
   Future<void> deleteAccount() => _run(() async {
@@ -104,11 +109,57 @@ class FirebaseCloudAuthService implements CloudAuthService {
     if (user == null) {
       throw const CloudAuthException('You are not signed in.');
     }
-    await user.delete();
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      if (e.code != 'requires-recent-login') {
+        rethrow;
+      }
+      final credential = await _googleCredential();
+      if (credential == null) {
+        throw const CloudAuthException(
+          'Confirm your Google account to delete it.',
+          code: 'requires-recent-login',
+        );
+      }
+      await user.reauthenticateWithCredential(credential);
+      await user.delete();
+    }
+    await _google.disconnect();
   });
 
-  static CloudUser? _toCloudUser(User? user) =>
-      user == null ? null : CloudUser(uid: user.uid, email: user.email);
+  /// Runs the Google account picker. `null` when the user closed it.
+  Future<AuthCredential?> _googleCredential() async {
+    try {
+      final account = await _google.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) {
+        throw const CloudAuthException(
+          'Google did not return a sign-in token.',
+        );
+      }
+      return GoogleAuthProvider.credential(idToken: idToken);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled ||
+          e.code == GoogleSignInExceptionCode.interrupted) {
+        return null;
+      }
+      throw CloudAuthException(
+        e.code == GoogleSignInExceptionCode.clientConfigurationError
+            ? 'Google Sign-In is not set up for this build of the app.'
+            : 'Google Sign-In failed. Try again.',
+        code: 'google-${e.code.name}',
+      );
+    }
+  }
+
+  static CloudUser? _toCloudUser(User? user) => user == null
+      ? null
+      : CloudUser(
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+        );
 
   static Future<T> _run<T>(Future<T> Function() action) async {
     try {
@@ -119,17 +170,14 @@ class FirebaseCloudAuthService implements CloudAuthService {
   }
 
   static String _messageFor(FirebaseAuthException e) => switch (e.code) {
-    'invalid-email' => 'That email address is not valid.',
     'user-disabled' => 'This account has been disabled.',
-    'user-not-found' ||
-    'wrong-password' ||
-    'invalid-credential' => 'Wrong email or password.',
-    'email-already-in-use' => 'An account with this email already exists.',
-    'weak-password' => 'Use a password with at least 6 characters.',
+    'account-exists-with-different-credential' =>
+      'This email is already registered with another sign-in method.',
+    'invalid-credential' => 'Google sign-in expired. Try again.',
     'network-request-failed' => 'No internet connection.',
     'too-many-requests' => 'Too many attempts. Try again in a few minutes.',
     'requires-recent-login' =>
-      'For security, sign in again before deleting your account.',
+      'For security, confirm your Google account before deleting it.',
     _ => e.message ?? 'Firebase sign-in failed.',
   };
 }

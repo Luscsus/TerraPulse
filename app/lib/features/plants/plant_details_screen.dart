@@ -304,6 +304,18 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
     );
   }
 
+  /// Opens Edit Plant (#28) and shows the saved changes on return.
+  Future<void> _openEditor() async {
+    await context.push<bool>(AppRoutes.editPlantPath(widget.plantEntityId));
+    if (!mounted) {
+      return;
+    }
+    final updated = _plantRepo?.getPlant(widget.plantEntityId);
+    if (updated != null) {
+      setState(() => _plant = updated);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final plant = _plant;
@@ -330,6 +342,13 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
       appBar: AppBar(
         title: const Text('Plant Details'),
         actions: [
+          if (plant != null && _plantRepo != null)
+            IconButton(
+              key: const Key('plant_details_edit_button'),
+              tooltip: 'Edit plant',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _openEditor,
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Material(

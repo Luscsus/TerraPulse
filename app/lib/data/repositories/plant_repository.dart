@@ -102,17 +102,33 @@ class PlantRepository {
   /// offline creation without querying OpenPlantbook).
   Future<void> savePlantProfile(PlantProfile plant) => _plantBox.put(plant);
 
-  /// Changes name, placement zone or avatar of an existing plant.
+  /// Changes name, placement zone, species or avatar of an existing plant.
   Future<PlantProfile> updatePlant(
     String plantEntityId, {
     String? customName,
     String? placementZone,
+    String? speciesPid,
     int? avatarStyleId,
   }) async {
     final existing = _plantBox.get(plantEntityId);
     if (existing == null) {
       throw StateError('Plant $plantEntityId does not exist.');
     }
+
+    // A new species brings new OpenPlantbook thresholds and image (#28).
+    if (speciesPid != null && speciesPid != existing.speciesPid) {
+      final species = await getSpeciesDetail(speciesPid);
+      final updated = plantProfileFromSpecies(
+        plantEntityId: plantEntityId,
+        customName: customName ?? existing.customName,
+        placementZone: placementZone ?? existing.placementZone,
+        avatarStyleId: avatarStyleId ?? existing.avatarStyleId,
+        species: species,
+      );
+      await _plantBox.put(updated);
+      return updated;
+    }
+
     final updated = existing.copyWith(
       customName: customName,
       placementZone: placementZone,

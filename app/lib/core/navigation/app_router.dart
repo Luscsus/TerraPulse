@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/garden/garden_screen.dart';
 import '../../features/onboarding_wizard/add_plant_wizard_screen.dart';
+import '../../features/plants/edit_plant_screen.dart';
 import '../../features/plants/my_plants_screen.dart';
 import '../../features/plants/plant_details_screen.dart';
 import '../../features/settings/settings_screen.dart';
@@ -73,13 +74,27 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.garden}) {
         },
       ),
       GoRoute(
+        path: AppRoutes.editPlant,
+        name: 'edit-plant',
+        pageBuilder: (context, state) {
+          final id = Uri.decodeComponent(state.pathParameters['id'] ?? '');
+          return BotanicalPageTransitions.sharedAxisHorizontal(
+            key: state.pageKey,
+            name: state.name,
+            child: EditPlantScreen(plantEntityId: id),
+          );
+        },
+      ),
+      GoRoute(
         path: AppRoutes.addPlant,
         name: 'add-plant',
         pageBuilder: (context, state) {
           return BotanicalPageTransitions.modalSlideUp(
             key: state.pageKey,
             name: state.name,
-            child: const AddPlantWizardScreen(),
+            child: AddPlantWizardScreen(
+              reconfigurePlantEntityId: state.uri.queryParameters['plant'],
+            ),
           );
         },
       ),

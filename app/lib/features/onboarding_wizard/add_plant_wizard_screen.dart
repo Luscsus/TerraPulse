@@ -21,7 +21,15 @@ import 'widgets/wizard_step_illustrations.dart';
 
 /// 3-step guided sensor & plant onboarding wizard (`/add-plant`, Issue #15).
 class AddPlantWizardScreen extends StatefulWidget {
-  const AddPlantWizardScreen({super.key, this.controller});
+  const AddPlantWizardScreen({
+    super.key,
+    this.controller,
+    this.reconfigurePlantEntityId,
+  });
+
+  /// When set, only steps 1–2 run, to give this existing plant a new sensor
+  /// or Wi-Fi network (Issue #28).
+  final String? reconfigurePlantEntityId;
 
   /// Optional pre-built controller (widget tests). By default it is created
   /// from the [AppScope] dependencies.
@@ -61,6 +69,7 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
           plantRepository: deps.plantRepository,
           localUserId:
               deps.authRepository.currentProfile?.localUserId ?? 'usr_local',
+          reconfigurePlantEntityId: widget.reconfigurePlantEntityId,
         );
         _ownsController = true;
       }
@@ -157,7 +166,13 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Sensor')),
+      appBar: AppBar(
+        title: Text(
+          controller?.isReconfiguringSensor ?? false
+              ? 'Reconfigure Sensor'
+              : 'Add Sensor',
+        ),
+      ),
       body: controller == null
           ? ListView(
               padding: const EdgeInsets.all(BotanicalTokens.screenPadding),
@@ -175,13 +190,18 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
               controller: _scrollController,
               padding: const EdgeInsets.all(BotanicalTokens.screenPadding),
               children: [
-                _WizardProgressHeader(step: controller.step),
+                _WizardProgressHeader(
+                  step: controller.step,
+                  stepCount: controller.stepCount,
+                ),
                 const SizedBox(height: BotanicalTokens.spaceMd),
                 _buildHardwareStep(controller),
                 const SizedBox(height: 12),
                 _buildNetworkStep(controller),
-                const SizedBox(height: 12),
-                _buildPlantProfileStep(controller),
+                if (!controller.isReconfiguringSensor) ...[
+                  const SizedBox(height: 12),
+                  _buildPlantProfileStep(controller),
+                ],
                 if (controller.step == WizardStep.plantProfile) ...[
                   const SizedBox(height: BotanicalTokens.spaceLg),
                   if (controller.saveError != null) ...[
@@ -307,16 +327,17 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
               ),
             ],
           ),
-          TextButton(
-            key: const Key('wizard_skip_provisioning_button'),
-            onPressed: controller.skipProvisioning,
-            child: Text(
-              'Sensor already configured? Skip to plant profile',
-              style: textTheme.labelMedium?.copyWith(
-                color: BotanicalColors.primary,
+          if (!controller.isReconfiguringSensor)
+            TextButton(
+              key: const Key('wizard_skip_provisioning_button'),
+              onPressed: controller.skipProvisioning,
+              child: Text(
+                'Sensor already configured? Skip to plant profile',
+                style: textTheme.labelMedium?.copyWith(
+                  color: BotanicalColors.primary,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -405,11 +426,18 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
             _MessageBox.success(
               'Sensor configured. It restarts and connects to '
               '"${controller.provisionedSsid}". Reconnect this phone to your '
-              'home Wi-Fi and turn mobile data back on to choose the species.',
+              'home Wi-Fi and turn mobile data back on'
+              '${controller.isReconfiguringSensor ? '.' : ' to choose the species.'}',
             ),
           ],
           const SizedBox(height: 12),
-          if (succeeded)
+          if (succeeded && controller.isReconfiguringSensor)
+            FilledButton(
+              key: const Key('wizard_done_button'),
+              onPressed: () => context.pop(),
+              child: const Text('Done'),
+            )
+          else if (succeeded)
             FilledButton(
               key: const Key('wizard_continue_profile_button'),
               onPressed: controller.continueToPlantProfile,
@@ -585,9 +613,10 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
 // ------------------------------------------------------------------ Widgets
 
 class _WizardProgressHeader extends StatelessWidget {
-  const _WizardProgressHeader({required this.step});
+  const _WizardProgressHeader({required this.step, this.stepCount = 3});
 
   final WizardStep step;
+  final int stepCount;
 
   @override
   Widget build(BuildContext context) {
@@ -631,7 +660,7 @@ class _WizardProgressHeader extends StatelessWidget {
               ),
             ),
             Text(
-              'Step $index of 3',
+              'Step $index of $stepCount',
               key: const Key('wizard_step_indicator'),
               style: textTheme.labelLarge?.copyWith(
                 color: BotanicalColors.primary,
@@ -644,7 +673,7 @@ class _WizardProgressHeader extends StatelessWidget {
           borderRadius: BotanicalTokens.borderRadiusPill,
           child: TweenAnimationBuilder<double>(
             key: const Key('wizard_progress_bar'),
-            tween: Tween<double>(end: index / 3),
+            tween: Tween<double>(end: index / stepCount),
             duration: BotanicalMotion.duration(context, BotanicalMotion.medium),
             curve: BotanicalMotion.emphasizedDecelerate,
             builder: (context, value, _) {

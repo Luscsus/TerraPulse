@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/botanical_colors.dart';
+import '../theme/botanical_motion.dart';
 import '../theme/botanical_tokens.dart';
+import 'botanical_pressable.dart';
 
 /// Tonal surface card styled according to the "Botanical Precision" spec.
 class BotanicalCard extends StatelessWidget {
@@ -42,7 +44,7 @@ class BotanicalCard extends StatelessWidget {
 
     final content = Padding(padding: padding, child: child);
 
-    return DecoratedBox(
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         color: bg,
         borderRadius: borderRadius,
@@ -64,6 +66,15 @@ class BotanicalCard extends StatelessWidget {
               )
             : content,
       ),
+    );
+
+    if (onTap == null) {
+      return card;
+    }
+
+    return BotanicalPressable(
+      pressedScale: BotanicalMotion.subtlePressedScale,
+      child: card,
     );
   }
 }

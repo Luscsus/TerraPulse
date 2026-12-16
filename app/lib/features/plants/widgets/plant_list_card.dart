@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/botanical_colors.dart';
+import '../../../core/theme/botanical_motion.dart';
 import '../../../core/theme/botanical_tokens.dart';
 import '../../../core/theme/botanical_typography.dart';
+import '../../../core/widgets/botanical_pressable.dart';
 import '../../../core/widgets/telemetry_status_badge.dart';
 import '../../../data/local/cached_plant_state_box.dart';
 import '../../../data/local/plant_profile_box.dart';
@@ -49,79 +51,82 @@ class PlantListCard extends StatelessWidget {
       boxShadow: BotanicalTokens.baseCardShadow,
     );
 
-    return DecoratedBox(
-      decoration: cardDecoration,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BotanicalTokens.borderRadiusLg,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: Key('plant_card_${plant.plantEntityId}'),
-          onTap: onTap,
-          splashColor: BotanicalColors.mintHighlight,
-          highlightColor: BotanicalColors.mintWash,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                _PlantThumbnail(
-                  imageUrl: plant.imageUrl,
-                  avatarStyleId: plant.avatarStyleId,
-                  indicatorColor: status.indicatorColor,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (plant.placementZone.trim().isNotEmpty) ...[
-                        _PlacementPill(zone: plant.placementZone),
-                        const SizedBox(height: 6),
-                      ],
-                      Text(
-                        plant.customName,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatSpeciesName(plant.speciesPid),
-                        style: BotanicalTypography.speciesItalic,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          TelemetryStatusBadge(
-                            label: status.badgeLabel,
-                            tone: status.badgeTone,
-                            icon: status.badgeIcon,
-                          ),
-                          if (status.isLowBattery && cachedState != null)
-                            TelemetryStatusBadge(
-                              label: '${cachedState!.battery.round()}% Bat',
-                              tone: TelemetryBadgeTone.error,
-                              icon: Icons.battery_alert_rounded,
-                            ),
-                        ],
-                      ),
-                    ],
+    return BotanicalPressable(
+      pressedScale: BotanicalMotion.subtlePressedScale,
+      child: DecoratedBox(
+        decoration: cardDecoration,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BotanicalTokens.borderRadiusLg,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: Key('plant_card_${plant.plantEntityId}'),
+            onTap: onTap,
+            splashColor: BotanicalColors.mintHighlight,
+            highlightColor: BotanicalColors.mintWash,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  _PlantThumbnail(
+                    imageUrl: plant.imageUrl,
+                    avatarStyleId: plant.avatarStyleId,
+                    indicatorColor: status.indicatorColor,
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: BotanicalColors.mutedSlate,
-                  size: 22,
-                ),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (plant.placementZone.trim().isNotEmpty) ...[
+                          _PlacementPill(zone: plant.placementZone),
+                          const SizedBox(height: 6),
+                        ],
+                        Text(
+                          plant.customName,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          formatSpeciesName(plant.speciesPid),
+                          style: BotanicalTypography.speciesItalic,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            TelemetryStatusBadge(
+                              label: status.badgeLabel,
+                              tone: status.badgeTone,
+                              icon: status.badgeIcon,
+                            ),
+                            if (status.isLowBattery && cachedState != null)
+                              TelemetryStatusBadge(
+                                label: '${cachedState!.battery.round()}% Bat',
+                                tone: TelemetryBadgeTone.error,
+                                icon: Icons.battery_alert_rounded,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: BotanicalColors.mutedSlate,
+                    size: 22,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

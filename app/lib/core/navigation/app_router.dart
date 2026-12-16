@@ -8,6 +8,7 @@ import '../../features/plants/plant_details_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../widgets/terrapulse_bottom_nav.dart';
 import 'app_routes.dart';
+import 'botanical_page_transitions.dart';
 
 /// Creates the application [GoRouter] with a persistent bottom navigation shell
 /// (`Garden`, `Plants`, `Settings`) and full-screen routes for Plant Details
@@ -57,15 +58,25 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.garden}) {
       GoRoute(
         path: AppRoutes.plantDetails,
         name: 'plant-details',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final id = Uri.decodeComponent(state.pathParameters['id'] ?? '');
-          return PlantDetailsScreen(plantEntityId: id);
+          return BotanicalPageTransitions.sharedAxisHorizontal(
+            key: state.pageKey,
+            name: state.name,
+            child: PlantDetailsScreen(plantEntityId: id),
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.addPlant,
         name: 'add-plant',
-        builder: (context, state) => const AddPlantWizardScreen(),
+        pageBuilder: (context, state) {
+          return BotanicalPageTransitions.modalSlideUp(
+            key: state.pageKey,
+            name: state.name,
+            child: const AddPlantWizardScreen(),
+          );
+        },
       ),
     ],
   );

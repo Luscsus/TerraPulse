@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:terrapulse_app/core/theme/botanical_motion.dart';
 import 'package:terrapulse_app/core/theme/botanical_theme.dart';
 import 'package:terrapulse_app/data/local/cached_plant_state_box.dart';
 import 'package:terrapulse_app/data/models/history_point.dart';
@@ -10,6 +11,7 @@ import 'package:terrapulse_app/data/models/streak_summary.dart';
 import 'package:terrapulse_app/features/plants/plant_details_presenter.dart';
 import 'package:terrapulse_app/features/plants/plant_details_screen.dart';
 import 'package:terrapulse_app/features/plants/plant_status_presenter.dart';
+import 'package:terrapulse_app/features/plants/widgets/plant_history_chart_card.dart';
 
 List<HistoryPoint> _sampleHistory(int count) {
   final start = DateTime.utc(2026, 12, 9, 12);
@@ -260,5 +262,53 @@ void main() {
       expect(find.text('Optimal OpenPlantbook Thresholds'), findsOneWidget);
       expect(find.text('Vapour Pressure Deficit (VPD)'), findsOneWidget);
     });
+
+    testWidgets(
+      'shows botanical shimmer skeleton while loading and animates LineChart transitions',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: BotanicalTheme.light,
+            home: Scaffold(
+              body: PlantHistoryChartCard(
+                selectedRange: HistoryRange.hours24,
+                selectedMetric: DetailChartMetric.soilMoisture,
+                points: const [],
+                isLoading: true,
+                plant: plant,
+                onRangeChanged: (_) {},
+                onMetricChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('chart_shimmer_skeleton')), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: BotanicalTheme.light,
+            home: Scaffold(
+              body: PlantHistoryChartCard(
+                selectedRange: HistoryRange.hours24,
+                selectedMetric: DetailChartMetric.soilMoisture,
+                points: _sampleHistory(6),
+                isLoading: false,
+                plant: plant,
+                onRangeChanged: (_) {},
+                onMetricChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final lineChart = tester.widget<LineChart>(find.byType(LineChart));
+        expect(lineChart.duration, BotanicalMotion.medium);
+        expect(lineChart.curve, BotanicalMotion.emphasizedDecelerate);
+      },
+    );
   });
 }

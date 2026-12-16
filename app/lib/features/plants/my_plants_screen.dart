@@ -8,9 +8,11 @@ import '../../core/navigation/app_routes.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/botanical_colors.dart';
 import '../../core/theme/botanical_icons.dart';
+import '../../core/theme/botanical_motion.dart';
 import '../../core/theme/botanical_tokens.dart';
 import '../../core/theme/botanical_typography.dart';
 import '../../core/widgets/botanical_card.dart';
+import '../../core/widgets/staggered_entrance.dart';
 import '../../core/widgets/telemetry_status_badge.dart';
 import '../../core/widgets/terrapulse_app_bar.dart';
 import '../../data/local/cached_plant_state_box.dart';
@@ -297,14 +299,22 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
           ),
           children: [
             _buildHeaderRow(textTheme),
-            if (_searchExpanded) ...[
-              const SizedBox(height: 12),
-              _buildSearchField(),
-            ],
-            if (_filtersExpanded && _plants.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _buildFilterBar(),
-            ],
+            _CollapsibleSection(
+              key: const Key('my_plants_search_section'),
+              expanded: _searchExpanded,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _buildSearchField(),
+              ),
+            ),
+            _CollapsibleSection(
+              key: const Key('my_plants_filter_section'),
+              expanded: _filtersExpanded && _plants.isNotEmpty,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _buildFilterBar(),
+              ),
+            ),
             const SizedBox(height: BotanicalTokens.spaceMd),
             _DiagnosticBanner(
               summary: diagnosticSummary,
@@ -334,15 +344,19 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
               )
             else ...[
               for (var i = 0; i < filtered.length; i++) ...[
-                PlantListCard(
-                  plant: filtered[i],
-                  cachedState: _statesById[filtered[i].plantEntityId],
-                  status: evaluatePlantStatus(
-                    filtered[i],
-                    _statesById[filtered[i].plantEntityId],
-                  ),
-                  onTap: () => context.push(
-                    AppRoutes.plantDetailsPath(filtered[i].plantEntityId),
+                StaggeredEntrance(
+                  key: ValueKey('stagger_plant_${filtered[i].plantEntityId}'),
+                  index: i,
+                  child: PlantListCard(
+                    plant: filtered[i],
+                    cachedState: _statesById[filtered[i].plantEntityId],
+                    status: evaluatePlantStatus(
+                      filtered[i],
+                      _statesById[filtered[i].plantEntityId],
+                    ),
+                    onTap: () => context.push(
+                      AppRoutes.plantDetailsPath(filtered[i].plantEntityId),
+                    ),
                   ),
                 ),
                 if (i < filtered.length - 1) const SizedBox(height: 12),
@@ -497,6 +511,45 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _CollapsibleSection extends StatelessWidget {
+  const _CollapsibleSection({
+    required this.expanded,
+    required this.child,
+    super.key,
+  });
+
+  final bool expanded;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final sizeDuration = BotanicalMotion.duration(
+      context,
+      BotanicalMotion.medium,
+    );
+    final fadeDuration = BotanicalMotion.duration(
+      context,
+      BotanicalMotion.fast,
+    );
+
+    return ClipRect(
+      child: AnimatedSize(
+        duration: sizeDuration,
+        curve: BotanicalMotion.emphasizedDecelerate,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: fadeDuration,
+          switchInCurve: BotanicalMotion.emphasizedDecelerate,
+          switchOutCurve: BotanicalMotion.emphasizedAccelerate,
+          child: expanded
+              ? KeyedSubtree(key: const ValueKey('expanded'), child: child)
+              : const SizedBox.shrink(key: ValueKey('collapsed')),
+        ),
       ),
     );
   }

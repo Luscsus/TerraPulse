@@ -21,6 +21,11 @@ class PlantListCard extends StatelessWidget {
     this.cachedState,
   });
 
+  /// Shared Hero tag connecting a plant's avatar on [PlantListCard] with the
+  /// header avatar on `PlantDetailsScreen`.
+  static String avatarHeroTag(String plantEntityId) =>
+      'plant_avatar_$plantEntityId';
+
   final PlantProfile plant;
   final CachedPlantState? cachedState;
   final PlantStatusPresentation status;
@@ -70,6 +75,7 @@ class PlantListCard extends StatelessWidget {
               child: Row(
                 children: [
                   _PlantThumbnail(
+                    plantEntityId: plant.plantEntityId,
                     imageUrl: plant.imageUrl,
                     avatarStyleId: plant.avatarStyleId,
                     indicatorColor: status.indicatorColor,
@@ -165,11 +171,13 @@ class _PlacementPill extends StatelessWidget {
 
 class _PlantThumbnail extends StatelessWidget {
   const _PlantThumbnail({
+    required this.plantEntityId,
     required this.imageUrl,
     required this.avatarStyleId,
     required this.indicatorColor,
   });
 
+  final String plantEntityId;
   final String imageUrl;
   final int avatarStyleId;
   final Color indicatorColor;
@@ -199,24 +207,27 @@ class _PlantThumbnail extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          ClipRRect(
-            borderRadius: BotanicalTokens.borderRadiusLg,
-            child: hasImage
-                ? Image.network(
-                    imageUrl,
-                    width: 76,
-                    height: 76,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        _FallbackPlantArt(
-                          colors: _fallbackGradients[styleIndex],
-                          icon: _fallbackIcons[styleIndex],
-                        ),
-                  )
-                : _FallbackPlantArt(
-                    colors: _fallbackGradients[styleIndex],
-                    icon: _fallbackIcons[styleIndex],
-                  ),
+          Hero(
+            tag: PlantListCard.avatarHeroTag(plantEntityId),
+            child: ClipRRect(
+              borderRadius: BotanicalTokens.borderRadiusLg,
+              child: hasImage
+                  ? Image.network(
+                      imageUrl,
+                      width: 76,
+                      height: 76,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          _FallbackPlantArt(
+                            colors: _fallbackGradients[styleIndex],
+                            icon: _fallbackIcons[styleIndex],
+                          ),
+                    )
+                  : _FallbackPlantArt(
+                      colors: _fallbackGradients[styleIndex],
+                      icon: _fallbackIcons[styleIndex],
+                    ),
+            ),
           ),
           Positioned(
             right: -3,

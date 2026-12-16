@@ -286,7 +286,7 @@ void main() {
             .value,
         closeTo(2 / 3, 0.01),
       );
-      expect(find.byType(AnimatedSize), findsWidgets);
+      expect(find.byType(SizeTransition), findsWidgets);
     });
 
     testWidgets('skip, pick species, name and save returns to garden', (

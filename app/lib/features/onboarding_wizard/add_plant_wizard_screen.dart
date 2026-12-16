@@ -808,37 +808,80 @@ class _AnimatedStepBody extends StatefulWidget {
   State<_AnimatedStepBody> createState() => _AnimatedStepBodyState();
 }
 
-class _AnimatedStepBodyState extends State<_AnimatedStepBody> {
-  bool _animateResize = false;
+class _AnimatedStepBodyState extends State<_AnimatedStepBody>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late CurvedAnimation _curved;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      value: widget.active ? 1.0 : 0.0,
+    );
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: BotanicalMotion.emphasizedDecelerate,
+      reverseCurve: BotanicalMotion.emphasizedAccelerate,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant _AnimatedStepBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Smoothly animate expand/collapse across step transitions, while letting
-    // dynamic controls inside an already-active step appear immediately without
-    // temporary clipping.
-    _animateResize = oldWidget.active != widget.active;
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+    }
+    if (oldWidget.active != widget.active) {
+      if (widget.duration == Duration.zero) {
+        _controller.value = widget.active ? 1.0 : 0.0;
+      } else if (widget.active) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: AnimatedSize(
-        duration: _animateResize ? widget.duration : Duration.zero,
-        curve: BotanicalMotion.emphasizedDecelerate,
-        alignment: Alignment.topCenter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.done && widget.summary.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(widget.summary, style: widget.summaryStyle),
-            ],
-            if (widget.active) ...[const SizedBox(height: 16), widget.child],
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.done && widget.summary.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(widget.summary, style: widget.summaryStyle),
+        ],
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            if (!widget.active && _controller.isDismissed) {
+              return const SizedBox.shrink();
+            }
+            return SizeTransition(
+              sizeFactor: _curved,
+              alignment: Alignment.topCenter,
+              child: FadeTransition(
+                opacity: _curved,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: widget.child,
+                ),
+              ),
+            );
+          },
         ),
-      ),
+      ],
     );
   }
 }

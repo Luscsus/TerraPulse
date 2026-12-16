@@ -772,24 +772,70 @@ class _StepCard extends StatelessWidget {
                 ?trailing,
               ],
             ),
-            ClipRect(
-              child: AnimatedSize(
-                duration: mediumDuration,
-                curve: BotanicalMotion.emphasizedDecelerate,
-                alignment: Alignment.topCenter,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (done && summary.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(summary, style: textTheme.bodySmall),
-                    ],
-                    if (active) ...[const SizedBox(height: 16), child],
-                  ],
-                ),
-              ),
+            _AnimatedStepBody(
+              active: active,
+              done: done,
+              summary: summary,
+              summaryStyle: textTheme.bodySmall,
+              duration: mediumDuration,
+              child: child,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedStepBody extends StatefulWidget {
+  const _AnimatedStepBody({
+    required this.active,
+    required this.done,
+    required this.summary,
+    required this.summaryStyle,
+    required this.duration,
+    required this.child,
+  });
+
+  final bool active;
+  final bool done;
+  final String summary;
+  final TextStyle? summaryStyle;
+  final Duration duration;
+  final Widget child;
+
+  @override
+  State<_AnimatedStepBody> createState() => _AnimatedStepBodyState();
+}
+
+class _AnimatedStepBodyState extends State<_AnimatedStepBody> {
+  bool _animateResize = false;
+
+  @override
+  void didUpdateWidget(covariant _AnimatedStepBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Smoothly animate expand/collapse across step transitions, while letting
+    // dynamic controls inside an already-active step appear immediately without
+    // temporary clipping.
+    _animateResize = oldWidget.active != widget.active;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: AnimatedSize(
+        duration: _animateResize ? widget.duration : Duration.zero,
+        curve: BotanicalMotion.emphasizedDecelerate,
+        alignment: Alignment.topCenter,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.done && widget.summary.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(widget.summary, style: widget.summaryStyle),
+            ],
+            if (widget.active) ...[const SizedBox(height: 16), widget.child],
           ],
         ),
       ),

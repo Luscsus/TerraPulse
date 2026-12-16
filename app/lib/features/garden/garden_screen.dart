@@ -387,6 +387,7 @@ class _GardenScreenState extends State<GardenScreen> {
             const SizedBox(height: 14),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
               child: Row(
                 children: [
                   ChoiceChip(

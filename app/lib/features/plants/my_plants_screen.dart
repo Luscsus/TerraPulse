@@ -443,6 +443,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      physics: const ClampingScrollPhysics(),
       child: Row(
         children: [
           ChoiceChip(

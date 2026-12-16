@@ -79,12 +79,19 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     });
   }
 
-  void _onPanEnd(DragEndDetails details) {
+  void _resetTilt() {
+    if (_tiltX == 0 && _tiltY == 0) {
+      return;
+    }
     setState(() {
       _tiltX = 0;
       _tiltY = 0;
     });
   }
+
+  void _onPanEnd(DragEndDetails details) => _resetTilt();
+
+  void _onPanCancel() => _resetTilt();
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +115,7 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
               key: const Key('virtual_garden_3d_canvas'),
               onPanUpdate: _onPanUpdate,
               onPanEnd: _onPanEnd,
+              onPanCancel: _onPanCancel,
               child: ClipRRect(
                 borderRadius: BotanicalTokens.borderRadiusLg,
                 child: SizedBox(

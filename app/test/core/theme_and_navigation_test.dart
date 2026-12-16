@@ -223,4 +223,149 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('Swipe tab navigation (#23)', () {
+    testWidgets(
+      'swipes left and right between Garden, Plants, and Settings while syncing bottom dock',
+      (WidgetTester tester) async {
+        BotanicalIcon findNavGlyph(BotanicalGlyph glyph) {
+          return tester
+              .widgetList<BotanicalIcon>(
+                find.descendant(
+                  of: find.byKey(const Key('nav_botanical_dock')),
+                  matching: find.byType(BotanicalIcon),
+                ),
+              )
+              .firstWhere((icon) => icon.glyph == glyph);
+        }
+
+        await tester.pumpWidget(const TerraPulseApp());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Your garden is empty'), findsOneWidget);
+        expect(findNavGlyph(BotanicalGlyph.garden).fillProgress, 1.0);
+        final indicatorAtGarden = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+
+        // Swipe left: Garden -> Plants
+        await tester.fling(
+          find.byKey(const Key('shell_swipe_page_view')),
+          const Offset(-350, 0),
+          1200,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('My Plants'), findsOneWidget);
+        expect(findNavGlyph(BotanicalGlyph.plants).fillProgress, 1.0);
+        final indicatorAtPlants = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+        expect(indicatorAtPlants, greaterThan(indicatorAtGarden));
+
+        // Swipe left: Plants -> Settings
+        await tester.fling(
+          find.byKey(const Key('shell_swipe_page_view')),
+          const Offset(-350, 0),
+          1200,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ACCOUNT & CLOUD BACKUP'), findsOneWidget);
+        expect(findNavGlyph(BotanicalGlyph.settings).fillProgress, 1.0);
+        final indicatorAtSettings = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+        expect(indicatorAtSettings, greaterThan(indicatorAtPlants));
+
+        // Swipe right: Settings -> Plants -> Garden
+        await tester.fling(
+          find.byKey(const Key('shell_swipe_page_view')),
+          const Offset(350, 0),
+          1200,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('My Plants'), findsOneWidget);
+
+        await tester.fling(
+          find.byKey(const Key('shell_swipe_page_view')),
+          const Offset(350, 0),
+          1200,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Your garden is empty'), findsOneWidget);
+        expect(findNavGlyph(BotanicalGlyph.garden).fillProgress, 1.0);
+      },
+    );
+
+    testWidgets(
+      'tracks finger drag in real time on sliding indicator and duotone icon fills',
+      (WidgetTester tester) async {
+        BotanicalIcon findNavGlyph(BotanicalGlyph glyph) {
+          return tester
+              .widgetList<BotanicalIcon>(
+                find.descendant(
+                  of: find.byKey(const Key('nav_botanical_dock')),
+                  matching: find.byType(BotanicalIcon),
+                ),
+              )
+              .firstWhere((icon) => icon.glyph == glyph);
+        }
+
+        await tester.pumpWidget(const TerraPulseApp());
+        await tester.pumpAndSettle();
+
+        final indicatorStart = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+        final pageViewCenter = tester.getCenter(
+          find.byKey(const Key('shell_swipe_page_view')),
+        );
+        final pageViewWidth = tester
+            .getSize(find.byKey(const Key('shell_swipe_page_view')))
+            .width;
+
+        // Drag halfway across screen without releasing yet (first move crosses
+        // touch slop so DragStartBehavior.start begins scrolling smoothly).
+        final gesture = await tester.startGesture(pageViewCenter);
+        await gesture.moveBy(const Offset(-24, 0));
+        await tester.pump();
+        await gesture.moveBy(Offset(-pageViewWidth * 0.45, 0));
+        await tester.pump();
+
+        final indicatorMid = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+        expect(indicatorMid, greaterThan(indicatorStart));
+        expect(
+          findNavGlyph(BotanicalGlyph.garden).fillProgress,
+          inExclusiveRange(0.0, 1.0),
+        );
+        expect(
+          findNavGlyph(BotanicalGlyph.plants).fillProgress,
+          inExclusiveRange(0.0, 1.0),
+        );
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('supports multi-tab jump under reduced motion cleanly', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: TerraPulseApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ACCOUNT & CLOUD BACKUP'), findsOneWidget);
+    });
+  });
 }

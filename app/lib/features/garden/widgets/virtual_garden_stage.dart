@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/botanical_colors.dart';
+import '../../../core/theme/botanical_motion.dart';
 import '../../../core/theme/botanical_tokens.dart';
 import '../../../data/local/cached_plant_state_box.dart';
 import '../../../data/local/plant_profile_box.dart';
@@ -40,20 +42,33 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     with TickerProviderStateMixin {
   late final AnimationController _ambientController;
   late final AnimationController _mistController;
+  late final AnimationController _tiltXController;
+  late final AnimationController _tiltYController;
+  late final AnimationController _moodController;
 
-  double _tiltX = 0;
-  double _tiltY = 0;
+  late GardenLightingMood _fromMood;
+  late GardenLightingMood _toMood;
 
   @override
   void initState() {
     super.initState();
+    _fromMood = widget.atmosphere.lightingMood;
+    _toMood = widget.atmosphere.lightingMood;
+
     _ambientController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 4200),
     )..repeat();
     _mistController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 1500),
+    );
+    _tiltXController = AnimationController.unbounded(vsync: this, value: 0.0);
+    _tiltYController = AnimationController.unbounded(vsync: this, value: 0.0);
+    _moodController = AnimationController(
+      vsync: this,
+      duration: BotanicalMotion.slow,
+      value: 1.0,
     );
   }
 
@@ -61,7 +76,17 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
   void didUpdateWidget(covariant VirtualGardenStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.mistToken != oldWidget.mistToken) {
+      BotanicalMotion.lightImpactHaptic();
       _mistController.forward(from: 0);
+    }
+    if (widget.atmosphere.lightingMood != _toMood) {
+      _fromMood = _toMood;
+      _toMood = widget.atmosphere.lightingMood;
+      if (BotanicalMotion.reduceMotion(context)) {
+        _moodController.value = 1.0;
+      } else {
+        _moodController.forward(from: 0);
+      }
     }
   }
 
@@ -69,29 +94,71 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
   void dispose() {
     _ambientController.dispose();
     _mistController.dispose();
+    _tiltXController.dispose();
+    _tiltYController.dispose();
+    _moodController.dispose();
     super.dispose();
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
-    setState(() {
-      _tiltY = (_tiltY + details.delta.dx * 0.0045).clamp(-0.24, 0.24);
-      _tiltX = (_tiltX - details.delta.dy * 0.003).clamp(-0.14, 0.14);
-    });
+    if (_tiltXController.isAnimating) {
+      _tiltXController.stop();
+    }
+    if (_tiltYController.isAnimating) {
+      _tiltYController.stop();
+    }
+    _tiltYController.value =
+        (_tiltYController.value + details.delta.dx * 0.0045)
+            .clamp(-0.24, 0.24)
+            .toDouble();
+    _tiltXController.value = (_tiltXController.value - details.delta.dy * 0.003)
+        .clamp(-0.14, 0.14)
+        .toDouble();
   }
 
-  void _resetTilt() {
-    if (_tiltX == 0 && _tiltY == 0) {
+  void _springBackTilt({double velocityX = 0.0, double velocityY = 0.0}) {
+    if (BotanicalMotion.reduceMotion(context)) {
+      _tiltXController.value = 0.0;
+      _tiltYController.value = 0.0;
       return;
     }
-    setState(() {
-      _tiltX = 0;
-      _tiltY = 0;
-    });
+    if (_tiltXController.value.abs() > 0.0005 || velocityX.abs() > 0.001) {
+      _tiltXController.animateWith(
+        SpringSimulation(
+          BotanicalMotion.gentleSpring,
+          _tiltXController.value,
+          0.0,
+          velocityX,
+        ),
+      );
+    } else {
+      _tiltXController.value = 0.0;
+    }
+
+    if (_tiltYController.value.abs() > 0.0005 || velocityY.abs() > 0.001) {
+      _tiltYController.animateWith(
+        SpringSimulation(
+          BotanicalMotion.gentleSpring,
+          _tiltYController.value,
+          0.0,
+          velocityY,
+        ),
+      );
+    } else {
+      _tiltYController.value = 0.0;
+    }
   }
 
-  void _onPanEnd(DragEndDetails details) => _resetTilt();
+  void _onPanEnd(DragEndDetails details) {
+    final vx = (-details.velocity.pixelsPerSecond.dy * 0.00045).clamp(
+      -1.8,
+      1.8,
+    );
+    final vy = (details.velocity.pixelsPerSecond.dx * 0.00055).clamp(-1.8, 1.8);
+    _springBackTilt(velocityX: vx, velocityY: vy);
+  }
 
-  void _onPanCancel() => _resetTilt();
+  void _onPanCancel() => _springBackTilt();
 
   @override
   Widget build(BuildContext context) {
@@ -125,20 +192,30 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
                     animation: Listenable.merge([
                       _ambientController,
                       _mistController,
+                      _tiltXController,
+                      _tiltYController,
+                      _moodController,
                     ]),
                     builder: (context, child) {
                       final phase = _ambientController.value * 2 * math.pi;
+                      final tiltX = _tiltXController.value;
+                      final tiltY = _tiltYController.value;
+                      final moodT = BotanicalMotion.organic.transform(
+                        _moodController.value,
+                      );
                       final matrix = Matrix4.identity()
                         ..setEntry(3, 2, 0.0012)
-                        ..rotateX(_tiltX)
-                        ..rotateY(_tiltY);
+                        ..rotateX(tiltX)
+                        ..rotateY(tiltY);
 
                       return Stack(
                         fit: StackFit.expand,
                         children: [
                           CustomPaint(
                             painter: _GardenBackdropPainter(
-                              mood: mood,
+                              fromMood: _fromMood,
+                              toMood: _toMood,
+                              moodT: moodT,
                               phase: phase,
                             ),
                           ),
@@ -602,28 +679,56 @@ class _GardenStatusBanner extends StatelessWidget {
 }
 
 class _GardenBackdropPainter extends CustomPainter {
-  const _GardenBackdropPainter({required this.mood, required this.phase});
+  const _GardenBackdropPainter({
+    required this.fromMood,
+    required this.toMood,
+    required this.moodT,
+    required this.phase,
+  });
 
-  final GardenLightingMood mood;
+  final GardenLightingMood fromMood;
+  final GardenLightingMood toMood;
+  final double moodT;
   final double phase;
+
+  static (Color top, Color bottom, Color ray, double rayAlpha, Color mote)
+  _paletteFor(GardenLightingMood mood) {
+    return switch (mood) {
+      GardenLightingMood.brightSun => (
+        const Color(0xFFF3FBF4),
+        const Color(0xFFE4F5E8),
+        const Color(0xFFFFF6CC),
+        0.72,
+        const Color(0xFFF5B942),
+      ),
+      GardenLightingMood.softDaylight => (
+        const Color(0xFFEFF8F2),
+        const Color(0xFFDFEFE5),
+        const Color(0xFFFFF6CC),
+        0.45,
+        const Color(0xFFF5B942),
+      ),
+      GardenLightingMood.eveningCalm => (
+        const Color(0xFFE3ECF7),
+        const Color(0xFFD6E4F0),
+        const Color(0xFFDCEBFF),
+        0.28,
+        const Color(0xFF81D9A2),
+      ),
+    };
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final bgColors = switch (mood) {
-      GardenLightingMood.brightSun => const [
-        Color(0xFFF3FBF4),
-        Color(0xFFE4F5E8),
-      ],
-      GardenLightingMood.softDaylight => const [
-        Color(0xFFEFF8F2),
-        Color(0xFFDFEFE5),
-      ],
-      GardenLightingMood.eveningCalm => const [
-        Color(0xFFE3ECF7),
-        Color(0xFFD6E4F0),
-      ],
-    };
+    final from = _paletteFor(fromMood);
+    final to = _paletteFor(toMood);
+
+    final topColor = Color.lerp(from.$1, to.$1, moodT)!;
+    final bottomColor = Color.lerp(from.$2, to.$2, moodT)!;
+    final rayColor = Color.lerp(from.$3, to.$3, moodT)!;
+    final rayAlpha = from.$4 + (to.$4 - from.$4) * moodT;
+    final moteColor = Color.lerp(from.$5, to.$5, moodT)!;
 
     canvas.drawRect(
       rect,
@@ -631,19 +736,9 @@ class _GardenBackdropPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: bgColors,
+          colors: [topColor, bottomColor],
         ).createShader(rect),
     );
-
-    // Diagonal sunbeam / moonlight shaft
-    final rayAlpha = switch (mood) {
-      GardenLightingMood.brightSun => 0.72,
-      GardenLightingMood.softDaylight => 0.45,
-      GardenLightingMood.eveningCalm => 0.28,
-    };
-    final rayColor = mood == GardenLightingMood.eveningCalm
-        ? const Color(0xFFDCEBFF)
-        : const Color(0xFFFFF6CC);
 
     final rayPath = Path()
       ..moveTo(size.width * 0.18, 0)
@@ -666,12 +761,7 @@ class _GardenBackdropPainter extends CustomPainter {
     );
 
     // Subtle floating ambient dust / pollen motes
-    final motePaint = Paint()
-      ..color =
-          (mood == GardenLightingMood.eveningCalm
-                  ? const Color(0xFF81D9A2)
-                  : const Color(0xFFF5B942))
-              .withValues(alpha: 0.55);
+    final motePaint = Paint()..color = moteColor.withValues(alpha: 0.55);
 
     for (var i = 0; i < 6; i++) {
       final x = size.width * (0.14 + i * 0.14);
@@ -684,7 +774,10 @@ class _GardenBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GardenBackdropPainter oldDelegate) =>
-      oldDelegate.mood != mood || oldDelegate.phase != phase;
+      oldDelegate.fromMood != fromMood ||
+      oldDelegate.toMood != toMood ||
+      oldDelegate.moodT != moodT ||
+      oldDelegate.phase != phase;
 }
 
 class _GardenPodiumPainter extends CustomPainter {
@@ -1055,17 +1148,48 @@ class _MistOverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final alpha = math.sin(progress * math.pi) * 0.55;
-    final paint = Paint()
-      ..color = const Color(0xFFB1F2BE).withValues(alpha: alpha);
+    final envelope = math.sin(progress * math.pi);
+    final rect = Offset.zero & size;
 
-    for (var i = 0; i < 16; i++) {
-      final seed = i * 37.0;
-      final x = size.width * ((seed % 100) / 100.0);
-      final baseY = size.height * (0.20 + (i % 4) * 0.16);
-      final y = baseY - progress * 28.0;
-      final radius = 3.0 + (i % 3) * 2.2;
-      canvas.drawCircle(Offset(x, y), radius, paint);
+    // Soft billowing cool-mint mist veil rising across the stage
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [
+            const Color(0xFFD8F6E3).withValues(alpha: envelope * 0.32),
+            const Color(0xFFFFFFFF).withValues(alpha: envelope * 0.16),
+            const Color(0xFFFFFFFF).withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(rect),
+    );
+
+    // Fine drifting mist micro-droplets with radial fade and subtle glint
+    for (var i = 0; i < 24; i++) {
+      final seedX = ((i * 41 + 13) % 92 + 4) / 100.0;
+      final driftX = math.sin(progress * math.pi * 1.5 + i * 0.9) * 10.0;
+      final x = size.width * seedX + driftX;
+      final baseY = size.height * (0.26 + (i % 5) * 0.13);
+      final lift = (22.0 + (i % 3) * 14.0) * progress;
+      final y = baseY - lift;
+      final radius = 2.0 + (i % 4) * 1.35;
+      final dropletAlpha = envelope * (i.isEven ? 0.58 : 0.42);
+
+      canvas.drawCircle(
+        Offset(x, y),
+        radius * 1.7,
+        Paint()
+          ..color = const Color(0xFFB1F2BE)
+              .withValues(alpha: dropletAlpha * 0.4),
+      );
+      canvas.drawCircle(
+        Offset(x, y),
+        radius,
+        Paint()..color = Colors.white.withValues(alpha: dropletAlpha * 0.9),
+      );
     }
   }
 

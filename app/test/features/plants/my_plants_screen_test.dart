@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:terrapulse_app/core/navigation/app_routes.dart';
 import 'package:terrapulse_app/core/theme/botanical_theme.dart';
+import 'package:terrapulse_app/core/widgets/staggered_entrance.dart';
 import 'package:terrapulse_app/data/local/cached_plant_state_box.dart';
 import 'package:terrapulse_app/data/repositories/telemetry_repository.dart';
 import 'package:terrapulse_app/features/plants/my_plants_screen.dart';
 import 'package:terrapulse_app/features/plants/plant_details_screen.dart';
 import 'package:terrapulse_app/features/plants/plant_status_presenter.dart';
+import 'package:terrapulse_app/features/plants/widgets/plant_list_card.dart';
 
 CachedPlantState _state({
   required String id,
@@ -216,5 +218,42 @@ void main() {
       expect(find.text('Living Room Monstera'), findsOneWidget);
       expect(find.text('Offline'), findsOneWidget);
     });
+
+    testWidgets(
+      'uses staggered entrances and shared Hero avatar tags into PlantDetailsScreen',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          _wrapWithRouter(
+            MyPlantsScreen(initialPlants: demo, initialStates: states),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(StaggeredEntrance), findsNWidgets(3));
+        expect(
+          find.byKey(const Key('my_plants_search_section')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('my_plants_filter_section')),
+          findsOneWidget,
+        );
+
+        final expectedTag = PlantListCard.avatarHeroTag('usr_9f8a_s01');
+        expect(
+          tester.widgetList<Hero>(find.byType(Hero)).map((h) => h.tag),
+          contains(expectedTag),
+        );
+
+        await tester.tap(find.byKey(const Key('plant_card_usr_9f8a_s01')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Plant Details'), findsOneWidget);
+        expect(
+          tester.widgetList<Hero>(find.byType(Hero)).map((h) => h.tag),
+          contains(expectedTag),
+        );
+      },
+    );
   });
 }

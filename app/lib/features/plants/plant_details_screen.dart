@@ -21,6 +21,7 @@ import '../../data/repositories/telemetry_repository.dart';
 import 'plant_details_presenter.dart';
 import 'plant_status_presenter.dart';
 import 'widgets/plant_history_chart_card.dart';
+import 'widgets/plant_list_card.dart';
 import 'widgets/telemetry_metric_card.dart';
 
 /// Detailed telemetry, OpenPlantbook thresholds, and interactive `24h` / `7d` /
@@ -364,9 +365,11 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
           ),
           children: [
             _PlantHeaderCard(
+              plantEntityId: widget.plantEntityId,
               title: displayTitle,
               species: speciesText,
               imageUrl: plant?.imageUrl ?? '',
+              avatarStyleId: plant?.avatarStyleId ?? 0,
               batteryPercent: state?.battery,
               status: status,
               streakDays: streaks?.currentStreak,
@@ -592,17 +595,21 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
 
 class _PlantHeaderCard extends StatelessWidget {
   const _PlantHeaderCard({
+    required this.plantEntityId,
     required this.title,
     required this.species,
     required this.imageUrl,
+    required this.avatarStyleId,
     required this.status,
     this.batteryPercent,
     this.streakDays,
   });
 
+  final String plantEntityId;
   final String title;
   final String species;
   final String imageUrl;
+  final int avatarStyleId;
   final double? batteryPercent;
   final PlantStatusPresentation status;
   final int? streakDays;
@@ -620,17 +627,21 @@ class _PlantHeaderCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              ClipOval(
-                child: imageUrl.trim().isNotEmpty
-                    ? Image.network(
-                        imageUrl,
-                        width: 56,
-                        height: 56,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const _HeaderPlantAvatar(),
-                      )
-                    : const _HeaderPlantAvatar(),
+              Hero(
+                tag: PlantListCard.avatarHeroTag(plantEntityId),
+                child: ClipRRect(
+                  borderRadius: BotanicalTokens.borderRadiusLg,
+                  child: imageUrl.trim().isNotEmpty
+                      ? Image.network(
+                          imageUrl,
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _HeaderPlantAvatar(avatarStyleId: avatarStyleId),
+                        )
+                      : _HeaderPlantAvatar(avatarStyleId: avatarStyleId),
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -716,23 +727,40 @@ class _PlantHeaderCard extends StatelessWidget {
 }
 
 class _HeaderPlantAvatar extends StatelessWidget {
-  const _HeaderPlantAvatar();
+  const _HeaderPlantAvatar({required this.avatarStyleId});
+
+  final int avatarStyleId;
+
+  static const _gradients = <List<Color>>[
+    [Color(0xFFD8F3DC), Color(0xFF95D5B2)],
+    [Color(0xFFE9F5DB), Color(0xFFB5E48C)],
+    [Color(0xFFD9ED92), Color(0xFF76C893)],
+    [Color(0xFFE0F2FE), Color(0xFF99E2B4)],
+  ];
+
+  static const _icons = <IconData>[
+    Icons.eco_rounded,
+    Icons.local_florist_rounded,
+    Icons.park_rounded,
+    Icons.spa_rounded,
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final styleIndex = avatarStyleId.abs() % _gradients.length;
+
     return Container(
       width: 56,
       height: 56,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFD8F3DC), Color(0xFF95D5B2)],
+          colors: _gradients[styleIndex],
         ),
-        shape: BoxShape.circle,
       ),
-      child: const Icon(
-        Icons.eco_rounded,
+      child: Icon(
+        _icons[styleIndex],
         size: 28,
         color: BotanicalColors.deepForest,
       ),

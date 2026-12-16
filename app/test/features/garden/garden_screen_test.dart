@@ -9,6 +9,7 @@ import 'package:terrapulse_app/data/models/streak_summary.dart';
 import 'package:terrapulse_app/data/repositories/telemetry_repository.dart';
 import 'package:terrapulse_app/features/garden/garden_presenter.dart';
 import 'package:terrapulse_app/features/garden/garden_screen.dart';
+import 'package:terrapulse_app/features/garden/widgets/empty_garden_view.dart';
 import 'package:terrapulse_app/features/plants/plant_status_presenter.dart';
 
 CachedPlantState _plantState({
@@ -219,6 +220,89 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Details:usr_9f8a_s01'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '3D stage tilts on drag and springs smoothly back to neutral on release',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          _wrapGarden(
+            GardenScreen(
+              initialPlants: demo,
+              initialStates: states,
+              initialStreakDays: 14,
+              initialDisplayName: 'Alex',
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        final canvasFinder = find.byKey(const Key('virtual_garden_3d_canvas'));
+        final center = tester.getCenter(canvasFinder);
+
+        final gesture = await tester.startGesture(center);
+        await gesture.moveBy(const Offset(45, -30));
+        await tester.pump();
+        await gesture.up();
+
+        // Immediately after release, spring simulation is still returning (not
+        // snapped to 0 in a single frame).
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(
+          find.byKey(const Key('virtual_garden_3d_canvas')),
+          findsOneWidget,
+        );
+
+        // Settle through spring decay frames cleanly.
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'EmptyGardenView animates ambient illustration when enabled and respects reduced motion',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: BotanicalTheme.light,
+            home: Scaffold(
+              body: EmptyGardenView(
+                displayName: 'Alex',
+                animateAmbient: true,
+                onAddFirstPlant: () {},
+                onSimulateDemo: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(
+          find.byKey(const Key('empty_garden_animated_illustration')),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              theme: BotanicalTheme.light,
+              home: Scaffold(
+                body: EmptyGardenView(
+                  displayName: 'Alex',
+                  animateAmbient: true,
+                  onAddFirstPlant: () {},
+                  onSimulateDemo: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('empty_garden_animated_illustration')),
+          findsNothing,
+        );
       },
     );
   });

@@ -92,21 +92,23 @@ void main() {
   });
 
   group('AuthRepository cloud account', () {
-    test('sign in links and syncs the local profile', () async {
+    test('Google sign in links and syncs the local profile', () async {
       final localId = auth.currentProfile!.localUserId;
 
+      cloud.cancelNextSignIn = true;
+      expect(await auth.signInWithGoogleAndSync(), isNull);
+      expect(auth.currentProfile!.firebaseUid, isNull);
+
+      cloud.failNextSignIn = true;
       await expectLater(
-        auth.signInAndSync(email: 'matija@example.com', password: 'wrong'),
+        auth.signInWithGoogleAndSync(),
         throwsA(isA<CloudAuthException>()),
       );
 
-      final profile = await auth.signInAndSync(
-        email: 'matija@example.com',
-        password: 'secret1',
-      );
+      final profile = (await auth.signInWithGoogleAndSync())!;
       expect(profile.firebaseUid, 'uid_123');
       expect(profile.isCloudSynced, isTrue);
-      expect(profile.displayName, 'matija');
+      expect(profile.displayName, 'Matija Gusel');
       expect(profile.localUserId, localId);
 
       final loggedOut = await auth.signOut();
@@ -118,10 +120,7 @@ void main() {
     test(
       'delete account removes the cloud user and resets the profile',
       () async {
-        await auth.signInAndSync(
-          email: 'matija@example.com',
-          password: 'secret1',
-        );
+        await auth.signInWithGoogleAndSync();
         final oldId = auth.currentProfile!.localUserId;
 
         final profile = await auth.deleteAccount();
@@ -139,7 +138,7 @@ void main() {
       );
       expect(localOnly.isCloudAuthAvailable, isFalse);
       await expectLater(
-        localOnly.signInAndSync(email: 'a@b.c', password: 'x'),
+        localOnly.signInWithGoogleAndSync(),
         throwsA(isA<CloudAuthException>()),
       );
     });
@@ -174,11 +173,11 @@ void main() {
 
     test('failed delete keeps local data and shows the reason', () async {
       final controller = buildController();
-      await controller.signIn(email: 'matija@example.com', password: 'secret1');
+      await controller.signInWithGoogle();
       cloud.requireRecentLogin = true;
 
       expect(await controller.deleteAccount(), isFalse);
-      expect(controller.error, contains('sign in again'));
+      expect(controller.error, contains('Confirm your Google account'));
       expect(controller.plantCount, 2);
     });
   });
@@ -205,7 +204,7 @@ void main() {
       expect(find.text('14d'), findsOneWidget);
       expect(find.text('96%'), findsOneWidget);
       expect(find.text('Local Profile Active'), findsOneWidget);
-      expect(find.text('Sign In / Sync with Firebase'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Log Out'), findsNothing);
 
       final toggle = find.byKey(const Key('settings_toggle_lowBattery'));
@@ -220,29 +219,20 @@ void main() {
       expect(tester.widget<Switch>(toggle).value, isFalse);
     });
 
-    testWidgets('signs in through the sheet and can log out', (tester) async {
+    testWidgets('signs in with Google and can log out', (tester) async {
       phoneSurface(tester);
       final controller = buildController();
       await tester.pumpWidget(wrap(controller));
 
-      await tester.tap(find.byKey(const Key('settings_sign_in_button')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('sign_in_email_field')),
-        'matija@example.com',
-      );
-      await tester.enterText(
-        find.byKey(const Key('sign_in_password_field')),
-        'secret1',
-      );
       await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('sign_in_submit_button')));
+        await tester.tap(find.byKey(const Key('settings_sign_in_button')));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pumpAndSettle();
 
-      expect(find.text('Synced with Firebase'), findsOneWidget);
+      expect(find.text('Synced with Google'), findsOneWidget);
       expect(find.text('Signed in as matija@example.com'), findsOneWidget);
+      expect(find.text('Matija Gusel'), findsOneWidget);
 
       final logOut = find.byKey(const Key('settings_log_out_button'));
       await tester.ensureVisible(logOut);

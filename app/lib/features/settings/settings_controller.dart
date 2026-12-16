@@ -71,19 +71,14 @@ class SettingsController extends ChangeNotifier {
     return changed;
   }
 
-  /// Signs in (or creates an account) and links it to the local profile.
-  Future<bool> signIn({
-    required String email,
-    required String password,
-    bool createAccount = false,
-  }) {
-    return _run(
-      () => _authRepository.signInAndSync(
-        email: email,
-        password: password,
-        createAccount: createAccount,
-      ),
-    );
+  /// Signs in with Google and links the account to the local profile.
+  /// Returns `false` on errors and when the user closed the account picker.
+  Future<bool> signInWithGoogle() async {
+    Object? profile;
+    final ok = await _run(() async {
+      return profile = await _authRepository.signInWithGoogleAndSync();
+    });
+    return ok && profile != null;
   }
 
   Future<bool> signOut() => _run(_authRepository.signOut);
@@ -102,7 +97,7 @@ class SettingsController extends ChangeNotifier {
     _notify();
   }
 
-  Future<bool> _run(Future<LocalUserProfile> Function() action) async {
+  Future<bool> _run(Future<Object?> Function() action) async {
     _isBusy = true;
     _error = null;
     _notify();

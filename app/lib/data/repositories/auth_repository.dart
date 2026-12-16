@@ -88,24 +88,23 @@ class AuthRepository {
   /// The signed-in Firebase account, if any.
   CloudUser? get cloudUser => _cloudAuth?.currentUser;
 
-  /// Signs in with Firebase (or creates the account when [createAccount]) and
-  /// links it to the local profile, which is then marked as synced.
-  Future<LocalUserProfile> signInAndSync({
-    required String email,
-    required String password,
-    bool createAccount = false,
-  }) async {
-    final cloudAuth = _requireCloudAuth();
-    final user = createAccount
-        ? await cloudAuth.register(email: email, password: password)
-        : await cloudAuth.signIn(email: email, password: password);
+  /// Signs in with a Google account through Firebase (#36) and links it to
+  /// the local profile, which is then marked as synced. Returns `null` when
+  /// the user closed the Google account picker.
+  Future<LocalUserProfile?> signInWithGoogleAndSync() async {
+    final user = await _requireCloudAuth().signInWithGoogle();
+    if (user == null) {
+      return null;
+    }
     return _update((p) {
-      final emailName = user.email?.split('@').first ?? '';
-      final keepName = p.displayName != defaultDisplayName || emailName.isEmpty;
+      final googleName =
+          (user.displayName ?? user.email?.split('@').first ?? '').trim();
+      final keepName =
+          p.displayName != defaultDisplayName || googleName.isEmpty;
       return p.copyWith(
         firebaseUid: user.uid,
         isCloudSynced: true,
-        displayName: keepName ? p.displayName : emailName,
+        displayName: keepName ? p.displayName : googleName,
       );
     });
   }

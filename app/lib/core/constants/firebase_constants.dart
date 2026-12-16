@@ -1,5 +1,6 @@
 /// Firebase project `terrapulse-feri` (Android app
-/// `com.terrapulse.terrapulse_app`), used for optional Firebase Auth.
+/// `com.terrapulse.terrapulse_app`), used for optional Firebase Auth with
+/// Google Sign-In.
 ///
 /// These are public client identifiers, not secrets: Firebase ships them in
 /// every APK and protects the project with Auth and server-side rules. Each
@@ -24,6 +25,13 @@ abstract final class FirebaseConstants {
   static const String projectId = String.fromEnvironment(
     'FIREBASE_PROJECT_ID',
     defaultValue: 'terrapulse-feri',
+  );
+
+  /// Web OAuth client of the project, required by Google Sign-In on Android
+  /// as `serverClientId` so Firebase can verify the Google ID token (#36).
+  static const String googleWebClientId = String.fromEnvironment(
+    'FIREBASE_GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '932071258008-v7ucametuq4obsfre4uqa1hhod44mofb.apps.googleusercontent.com',
   );
 
   static const String storageBucket = String.fromEnvironment(

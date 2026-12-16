@@ -65,19 +65,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  Future<void> _openSignIn() async {
+  Future<void> _signInWithGoogle() async {
     final controller = _controller;
     if (controller == null) {
       return;
     }
-    final signedIn = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _SignInSheet(controller: controller),
-    );
-    if (signedIn == true && mounted) {
-      _showMessage('Profile synced with Firebase.');
+    final signedIn = await controller.signInWithGoogle();
+    if (signedIn && mounted) {
+      final email = controller.cloudUser?.email;
+      _showMessage(
+        email == null ? 'Profile synced with Google.' : 'Signed in as $email.',
+      );
     }
   }
 
@@ -217,13 +215,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Text(
                         signedIn
-                            ? 'Synced with Firebase'
+                            ? 'Synced with Google'
                             : 'Local Profile Active',
                         style: textTheme.titleSmall,
                       ),
                       Text(
                         signedIn
-                            ? 'Signed in as ${controller!.cloudUser!.email ?? 'Firebase user'}'
+                            ? 'Signed in as ${controller!.cloudUser!.email ?? 'Google account'}'
                             : 'Telemetry cached safely on device',
                         style: textTheme.bodySmall,
                       ),
@@ -255,11 +253,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (!signedIn)
             FilledButton.tonalIcon(
               key: const Key('settings_sign_in_button'),
-              onPressed: cloudAvailable && !busy ? _openSignIn : null,
-              icon: const Icon(Icons.local_fire_department_outlined),
+              onPressed: cloudAvailable && !busy ? _signInWithGoogle : null,
+              icon: const Icon(Icons.account_circle_outlined),
               label: Text(
                 cloudAvailable
-                    ? 'Sign In / Sync with Firebase'
+                    ? 'Continue with Google'
                     : 'Cloud sync unavailable',
               ),
             ),
@@ -544,144 +542,6 @@ class _SectionHeader extends StatelessWidget {
           TelemetryStatusBadge(label: badge!, tone: TelemetryBadgeTone.healthy),
         if (caption != null) Text(caption!, style: textTheme.labelSmall),
       ],
-    );
-  }
-}
-
-class _SignInSheet extends StatefulWidget {
-  const _SignInSheet({required this.controller});
-
-  final SettingsController controller;
-
-  @override
-  State<_SignInSheet> createState() => _SignInSheetState();
-}
-
-class _SignInSheetState extends State<_SignInSheet> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _createAccount = false;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-    if (email.isEmpty || password.isEmpty) {
-      setState(() => _error = 'Enter your email and password.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final ok = await widget.controller.signIn(
-      email: email,
-      password: password,
-      createAccount: _createAccount,
-    );
-    if (!mounted) {
-      return;
-    }
-    if (ok) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    setState(() {
-      _busy = false;
-      _error = widget.controller.error;
-    });
-    widget.controller.clearError();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        BotanicalTokens.spaceLg,
-        0,
-        BotanicalTokens.spaceLg,
-        MediaQuery.viewInsetsOf(context).bottom + BotanicalTokens.spaceLg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _createAccount ? 'Create Firebase account' : 'Sign in to Firebase',
-            style: textTheme.titleLarge,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Back up your local profile and keep it linked to your account.',
-            style: textTheme.bodySmall,
-          ),
-          const SizedBox(height: BotanicalTokens.spaceMd),
-          TextField(
-            key: const Key('sign_in_email_field'),
-            controller: _emailController,
-            enabled: !_busy,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.alternate_email_rounded),
-              hintText: 'Email',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('sign_in_password_field'),
-            controller: _passwordController,
-            enabled: !_busy,
-            obscureText: true,
-            autofillHints: const [AutofillHints.password],
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.lock_outline_rounded),
-              hintText: 'Password',
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _error!,
-              key: const Key('sign_in_error_text'),
-              style: textTheme.bodySmall?.copyWith(
-                color: BotanicalColors.error,
-              ),
-            ),
-          ],
-          const SizedBox(height: BotanicalTokens.spaceMd),
-          FilledButton(
-            key: const Key('sign_in_submit_button'),
-            onPressed: _busy ? null : _submit,
-            child: Text(_createAccount ? 'Create Account' : 'Sign In'),
-          ),
-          TextButton(
-            key: const Key('sign_in_mode_button'),
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _createAccount = !_createAccount;
-                    _error = null;
-                  }),
-            child: Text(
-              _createAccount
-                  ? 'Already have an account? Sign in'
-                  : 'New to TerraPulse? Create an account',
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

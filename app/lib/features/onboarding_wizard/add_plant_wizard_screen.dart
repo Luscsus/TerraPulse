@@ -8,6 +8,7 @@ import '../../core/constants/sensor_constants.dart';
 import '../../core/di/app_dependencies.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/theme/botanical_colors.dart';
+import '../../core/theme/botanical_motion.dart';
 import '../../core/theme/botanical_tokens.dart';
 import '../../core/theme/botanical_typography.dart';
 import '../../core/widgets/botanical_card.dart';
@@ -41,6 +42,7 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
   Timer? _searchDebounce;
   WizardStep? _lastStep;
   bool _passwordVisible = false;
+  bool _saveSucceeded = false;
 
   @override
   void didChangeDependencies() {
@@ -119,8 +121,31 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
     if (plant == null || !mounted) {
       return;
     }
+    BotanicalMotion.lightImpactHaptic();
+    setState(() => _saveSucceeded = true);
+    final beat = BotanicalMotion.duration(context, BotanicalMotion.micro);
+    if (beat > Duration.zero) {
+      await Future<void>.delayed(beat);
+    }
+    if (!mounted) {
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${plant.customName} was added to your garden.')),
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              color: BotanicalColors.inversePrimary,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${plant.customName} was added to your garden.'),
+            ),
+          ],
+        ),
+      ),
     );
     context.go(AppRoutes.garden);
   }
@@ -164,11 +189,31 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
                   ],
                   FilledButton.icon(
                     key: const Key('wizard_save_button'),
-                    onPressed: controller.canSave ? _save : null,
-                    icon: controller.isSaving
-                        ? const _ButtonSpinner()
-                        : const Icon(Icons.sensors_rounded),
-                    label: const Text('Save Plant to Garden'),
+                    onPressed: controller.canSave && !_saveSucceeded
+                        ? _save
+                        : null,
+                    icon: AnimatedSwitcher(
+                      duration: BotanicalMotion.duration(
+                        context,
+                        BotanicalMotion.fast,
+                      ),
+                      child: _saveSucceeded
+                          ? const Icon(
+                              Icons.check_circle_rounded,
+                              key: ValueKey('saved'),
+                            )
+                          : controller.isSaving
+                          ? const _ButtonSpinner(key: ValueKey('saving'))
+                          : const Icon(
+                              Icons.sensors_rounded,
+                              key: ValueKey('idle'),
+                            ),
+                    ),
+                    label: Text(
+                      _saveSucceeded
+                          ? 'Added to Garden!'
+                          : 'Save Plant to Garden',
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -586,7 +631,23 @@ class _WizardProgressHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(label, style: textTheme.titleSmall)),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: BotanicalMotion.duration(
+                  context,
+                  BotanicalMotion.fast,
+                ),
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previousChildren, ?currentChild],
+                ),
+                child: Text(
+                  label,
+                  key: ValueKey(label),
+                  style: textTheme.titleSmall,
+                ),
+              ),
+            ),
             Text(
               'Step $index of 3',
               key: const Key('wizard_step_indicator'),
@@ -599,15 +660,34 @@ class _WizardProgressHeader extends StatelessWidget {
         const SizedBox(height: 8),
         ClipRRect(
           borderRadius: BotanicalTokens.borderRadiusPill,
-          child: LinearProgressIndicator(
-            value: index / 3,
-            minHeight: 6,
-            color: BotanicalColors.primary,
-            backgroundColor: BotanicalColors.surfaceContainer,
+          child: TweenAnimationBuilder<double>(
+            key: const Key('wizard_progress_bar'),
+            tween: Tween<double>(end: index / 3),
+            duration: BotanicalMotion.duration(context, BotanicalMotion.medium),
+            curve: BotanicalMotion.emphasizedDecelerate,
+            builder: (context, value, _) {
+              return LinearProgressIndicator(
+                value: value,
+                minHeight: 6,
+                color: BotanicalColors.primary,
+                backgroundColor: BotanicalColors.surfaceContainer,
+              );
+            },
           ),
         ),
         const SizedBox(height: 8),
-        Text(caption, style: textTheme.bodySmall),
+        AnimatedSwitcher(
+          duration: BotanicalMotion.duration(context, BotanicalMotion.fast),
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...previousChildren, ?currentChild],
+          ),
+          child: Text(
+            caption,
+            key: ValueKey(caption),
+            style: textTheme.bodySmall,
+          ),
+        ),
       ],
     );
   }
@@ -636,8 +716,18 @@ class _StepCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final fastDuration = BotanicalMotion.duration(
+      context,
+      BotanicalMotion.fast,
+    );
+    final mediumDuration = BotanicalMotion.duration(
+      context,
+      BotanicalMotion.medium,
+    );
 
-    return Opacity(
+    return AnimatedOpacity(
+      duration: fastDuration,
+      curve: BotanicalMotion.emphasizedDecelerate,
       opacity: active || done ? 1 : 0.55,
       child: BotanicalCard(
         child: Column(
@@ -645,7 +735,9 @@ class _StepCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
+                AnimatedContainer(
+                  duration: fastDuration,
+                  curve: BotanicalMotion.emphasizedDecelerate,
                   width: 32,
                   height: 32,
                   alignment: Alignment.center,
@@ -655,31 +747,49 @@ class _StepCard extends StatelessWidget {
                         : BotanicalColors.mintHighlight,
                     shape: BoxShape.circle,
                   ),
-                  child: done
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 18,
-                          color: BotanicalColors.onPrimary,
-                        )
-                      : Text(
-                          '$number',
-                          style: textTheme.labelMedium?.copyWith(
-                            color: active
-                                ? BotanicalColors.onPrimary
-                                : BotanicalColors.primary,
+                  child: AnimatedSwitcher(
+                    duration: fastDuration,
+                    child: done
+                        ? const Icon(
+                            Icons.check_rounded,
+                            key: ValueKey('done'),
+                            size: 18,
+                            color: BotanicalColors.onPrimary,
+                          )
+                        : Text(
+                            '$number',
+                            key: ValueKey('step_$number'),
+                            style: textTheme.labelMedium?.copyWith(
+                              color: active
+                                  ? BotanicalColors.onPrimary
+                                  : BotanicalColors.primary,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(child: Text(title, style: textTheme.titleMedium)),
                 ?trailing,
               ],
             ),
-            if (done && summary.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(summary, style: textTheme.bodySmall),
-            ],
-            if (active) ...[const SizedBox(height: 16), child],
+            ClipRect(
+              child: AnimatedSize(
+                duration: mediumDuration,
+                curve: BotanicalMotion.emphasizedDecelerate,
+                alignment: Alignment.topCenter,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (done && summary.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(summary, style: textTheme.bodySmall),
+                    ],
+                    if (active) ...[const SizedBox(height: 16), child],
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -937,7 +1047,7 @@ class _MessageBox extends StatelessWidget {
 }
 
 class _ButtonSpinner extends StatelessWidget {
-  const _ButtonSpinner();
+  const _ButtonSpinner({super.key});
 
   @override
   Widget build(BuildContext context) {

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/botanical_colors.dart';
+import '../../../core/theme/botanical_icons.dart';
 import '../../../core/theme/botanical_motion.dart';
 import '../../../core/theme/botanical_tokens.dart';
 import '../../../core/theme/botanical_typography.dart';
@@ -121,9 +122,9 @@ class PlantListCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   const Icon(
-                    Icons.chevron_right_rounded,
+                    BotanicalIcons.chevronRight,
                     color: BotanicalColors.mutedSlate,
-                    size: 22,
+                    size: 18,
                   ),
                 ],
               ),

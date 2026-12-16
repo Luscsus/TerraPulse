@@ -7,6 +7,7 @@ import '../../core/di/app_dependencies.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/botanical_colors.dart';
+import '../../core/theme/botanical_icons.dart';
 import '../../core/theme/botanical_tokens.dart';
 import '../../core/theme/botanical_typography.dart';
 import '../../core/widgets/botanical_card.dart';
@@ -379,7 +380,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
         const Spacer(),
         _CircleActionButton(
           key: const Key('my_plants_search_toggle'),
-          icon: _searchExpanded ? Icons.close_rounded : Icons.search_rounded,
+          icon: _searchExpanded ? BotanicalIcons.close : BotanicalIcons.search,
           active: _searchExpanded || _searchQuery.isNotEmpty,
           tooltip: 'Search plants',
           onTap: () {
@@ -395,7 +396,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
         const SizedBox(width: 8),
         _CircleActionButton(
           key: const Key('my_plants_filter_toggle'),
-          icon: Icons.tune_rounded,
+          icon: BotanicalIcons.filter,
           active: _filtersExpanded || hasActiveFilters,
           tooltip: 'Filter plants',
           onTap: () {
@@ -417,8 +418,9 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
       decoration: InputDecoration(
         hintText: 'Search by name, species, or room...',
         prefixIcon: const Icon(
-          Icons.search_rounded,
+          BotanicalIcons.search,
           color: BotanicalColors.mutedSlate,
+          size: 19,
         ),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -426,7 +428,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
                   _searchController.clear();
                   setState(() => _searchQuery = '');
                 },
-                icon: const Icon(Icons.clear_rounded, size: 18),
+                icon: const Icon(BotanicalIcons.close, size: 16),
               )
             : null,
       ),
@@ -571,9 +573,9 @@ class _DiagnosticBanner extends StatelessWidget {
                     borderRadius: BotanicalTokens.borderRadiusMd,
                   ),
                   child: const Icon(
-                    Icons.local_florist_rounded,
+                    BotanicalIcons.brandLeaf,
                     color: BotanicalColors.primary,
-                    size: 24,
+                    size: 22,
                   ),
                 ),
                 Positioned(
@@ -590,8 +592,8 @@ class _DiagnosticBanner extends StatelessWidget {
                     ),
                     child: Icon(
                       hasAlert
-                          ? Icons.water_drop_rounded
-                          : Icons.auto_awesome_rounded,
+                          ? BotanicalIcons.waterDrop
+                          : BotanicalIcons.sparkle,
                       size: 11,
                       color: BotanicalColors.onPrimary,
                     ),

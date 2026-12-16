@@ -14,8 +14,9 @@ import '../garden_presenter.dart';
 /// Interactive 3D / animated ambient virtual garden stage (`02_virtual_garden.png`).
 ///
 /// Reflects real-time `plant_state`, low-moisture water drop indicators, and
-/// ambient `illuminance` lighting, with touch drag-to-tilt 3D perspective and
-/// tap-to-inspect navigation.
+/// ambient `illuminance` lighting, with 360° interactive orbital turntable
+/// rotation (inertia + depth Z-sorting + haptic detents), subtle vertical 3D
+/// tilt, and tap-to-inspect navigation.
 class VirtualGardenStage extends StatefulWidget {
   const VirtualGardenStage({
     required this.plants,
@@ -34,20 +35,117 @@ class VirtualGardenStage extends StatefulWidget {
   /// Incrementing this counter triggers a gentle mist shimmer overlay.
   final int mistToken;
 
+  /// Computes elliptical 3D orbital positions, depth values (`-1.0` back ..
+  /// `+1.0` front), and perspective scales for [count] plants rotated by
+  /// [rotationAngle] radians on a stage of dimensions [width] × [height].
+  @visibleForTesting
+  static List<GardenTurntableSlot> computeTurntableSlots({
+    required int count,
+    required double width,
+    required double height,
+    required double rotationAngle,
+  }) {
+    final cx = width * 0.5;
+    final podiumCenterY = height * 0.78;
+
+    if (count <= 0) {
+      return const [];
+    }
+    if (count == 1) {
+      return [
+        GardenTurntableSlot(
+          index: 0,
+          centerX: cx,
+          baseY: podiumCenterY + 4,
+          scale: 1.06,
+          depth: 1.0,
+          opacity: 1.0,
+        ),
+      ];
+    }
+
+    final radiusX = width * (count == 2 ? 0.23 : 0.30);
+    const radiusY = 23.0;
+    final slots = <GardenTurntableSlot>[];
+
+    for (var i = 0; i < count; i++) {
+      // Shift by +pi/2 so index 0 starts front-center (sin = +1, cos = 0).
+      final angle = rotationAngle + (2 * math.pi * i / count) + (math.pi / 2);
+      final depth = math.sin(angle); // -1 (back) .. +1 (front)
+      final depthNorm = (depth + 1.0) * 0.5; // 0 .. 1
+      final scale = 0.72 + 0.34 * depthNorm;
+      final opacity = 0.78 + 0.22 * depthNorm;
+
+      slots.add(
+        GardenTurntableSlot(
+          index: i,
+          centerX: cx + math.cos(angle) * radiusX,
+          baseY: podiumCenterY + depth * radiusY,
+          scale: scale,
+          depth: depth,
+          opacity: opacity,
+        ),
+      );
+    }
+
+    return slots;
+  }
+
+  /// Returns the index of the front-most plant (highest `depth`) among [slots].
+  @visibleForTesting
+  static int frontMostIndex(List<GardenTurntableSlot> slots) {
+    if (slots.isEmpty) {
+      return 0;
+    }
+    var best = slots.first;
+    for (var i = 1; i < slots.length; i++) {
+      if (slots[i].depth > best.depth) {
+        best = slots[i];
+      }
+    }
+    return best.index;
+  }
+
   @override
   State<VirtualGardenStage> createState() => _VirtualGardenStageState();
 }
 
+/// Depth-aware 3D turntable slot for a potted plant on [VirtualGardenStage].
+@visibleForTesting
+class GardenTurntableSlot {
+  const GardenTurntableSlot({
+    required this.index,
+    required this.centerX,
+    required this.baseY,
+    required this.scale,
+    required this.depth,
+    required this.opacity,
+  });
+
+  final int index;
+  final double centerX;
+  final double baseY;
+  final double scale;
+
+  /// Normalized depth along the podium ellipse (`-1.0` back .. `+1.0` front).
+  final double depth;
+  final double opacity;
+}
+
 class _VirtualGardenStageState extends State<VirtualGardenStage>
     with TickerProviderStateMixin {
+  static const int _maxStagePlants = 8;
+
   late final AnimationController _ambientController;
   late final AnimationController _mistController;
   late final AnimationController _tiltXController;
   late final AnimationController _tiltYController;
+  late final AnimationController _rotationController;
   late final AnimationController _moodController;
 
   late GardenLightingMood _fromMood;
   late GardenLightingMood _toMood;
+  int _lastFrontPlantIndex = 0;
 
   @override
   void initState() {
@@ -65,6 +163,8 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     );
     _tiltXController = AnimationController.unbounded(vsync: this, value: 0.0);
     _tiltYController = AnimationController.unbounded(vsync: this, value: 0.0);
+    _rotationController = AnimationController.unbounded(vsync: this, value: 0.0)
+      ..addListener(_checkFrontPlantDetent);
     _moodController = AnimationController(
       vsync: this,
       duration: BotanicalMotion.slow,
@@ -88,6 +188,9 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
         _moodController.forward(from: 0);
       }
     }
+    if (widget.plants.length != oldWidget.plants.length) {
+      _lastFrontPlantIndex = 0;
+    }
   }
 
   @override
@@ -96,8 +199,30 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     _mistController.dispose();
     _tiltXController.dispose();
     _tiltYController.dispose();
+    _rotationController.removeListener(_checkFrontPlantDetent);
+    _rotationController.dispose();
     _moodController.dispose();
     super.dispose();
+  }
+
+  int get _visibleCount => math.min(widget.plants.length, _maxStagePlants);
+
+  void _checkFrontPlantDetent() {
+    final count = _visibleCount;
+    if (count < 2) {
+      return;
+    }
+    final slots = VirtualGardenStage.computeTurntableSlots(
+      count: count,
+      width: 320,
+      height: 310,
+      rotationAngle: _rotationController.value,
+    );
+    final frontIdx = VirtualGardenStage.frontMostIndex(slots);
+    if (frontIdx != _lastFrontPlantIndex) {
+      _lastFrontPlantIndex = frontIdx;
+      BotanicalMotion.selectionHaptic();
+    }
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
@@ -107,13 +232,27 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     if (_tiltYController.isAnimating) {
       _tiltYController.stop();
     }
-    _tiltYController.value =
-        (_tiltYController.value + details.delta.dx * 0.0045)
-            .clamp(-0.24, 0.24)
+    if (_rotationController.isAnimating) {
+      _rotationController.stop();
+    }
+
+    if (_visibleCount >= 2) {
+      // Dragging right (delta.dx > 0) moves the front-center plant right by
+      // decreasing rotationAngle (centerX = cx - sin(rotation) * radiusX).
+      _rotationController.value -= details.delta.dx * 0.011;
+    } else {
+      // Single-plant mode: gentle 3D inspection yaw + podium compass rotation.
+      _rotationController.value -= details.delta.dx * 0.011;
+      _tiltYController.value =
+          (_tiltYController.value + details.delta.dx * 0.0045)
+              .clamp(-0.24, 0.24)
+              .toDouble();
+    }
+
+    _tiltXController.value =
+        (_tiltXController.value - details.delta.dy * 0.0028)
+            .clamp(-0.12, 0.12)
             .toDouble();
-    _tiltXController.value = (_tiltXController.value - details.delta.dy * 0.003)
-        .clamp(-0.14, 0.14)
-        .toDouble();
   }
 
   void _springBackTilt({double velocityX = 0.0, double velocityY = 0.0}) {
@@ -154,16 +293,30 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
       -1.8,
       1.8,
     );
-    final vy = (details.velocity.pixelsPerSecond.dx * 0.00055).clamp(-1.8, 1.8);
+    final vy = _visibleCount >= 2
+        ? 0.0
+        : (details.velocity.pixelsPerSecond.dx * 0.00055).clamp(-1.8, 1.8);
     _springBackTilt(velocityX: vx, velocityY: vy);
+
+    if (!BotanicalMotion.reduceMotion(context)) {
+      final angularVelocity = (-details.velocity.pixelsPerSecond.dx * 0.0085)
+          .clamp(-14.0, 14.0);
+      if (angularVelocity.abs() > 0.35) {
+        _rotationController.animateWith(
+          FrictionSimulation(0.24, _rotationController.value, angularVelocity),
+        );
+      }
+    }
   }
 
   void _onPanCancel() => _springBackTilt();
 
   @override
   Widget build(BuildContext context) {
-    final visiblePlants = widget.plants.take(5).toList(growable: false);
-    final overflowCount = math.max(0, widget.plants.length - 5);
+    final visiblePlants = widget.plants
+        .take(_maxStagePlants)
+        .toList(growable: false);
+    final overflowCount = math.max(0, widget.plants.length - _maxStagePlants);
     final mood = widget.atmosphere.lightingMood;
     final alertId = widget.atmosphere.firstAlertPlantId;
 
@@ -194,12 +347,14 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
                       _mistController,
                       _tiltXController,
                       _tiltYController,
+                      _rotationController,
                       _moodController,
                     ]),
                     builder: (context, child) {
                       final phase = _ambientController.value * 2 * math.pi;
                       final tiltX = _tiltXController.value;
                       final tiltY = _tiltYController.value;
+                      final rotationAngle = _rotationController.value;
                       final moodT = BotanicalMotion.organic.transform(
                         _moodController.value,
                       );
@@ -226,11 +381,18 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
                               builder: (context, constraints) {
                                 final w = constraints.maxWidth;
                                 final h = constraints.maxHeight;
-                                final slots = _computeSlots(
-                                  visiblePlants.length,
-                                  w,
-                                  h,
-                                );
+                                final slots =
+                                    VirtualGardenStage.computeTurntableSlots(
+                                      count: visiblePlants.length,
+                                      width: w,
+                                      height: h,
+                                      rotationAngle: rotationAngle,
+                                    );
+                                // Painter's algorithm Z-sort: back -> front
+                                final sortedSlots =
+                                    List<GardenTurntableSlot>.of(slots)..sort(
+                                      (a, b) => a.depth.compareTo(b.depth),
+                                    );
 
                                 return Stack(
                                   children: [
@@ -238,19 +400,16 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
                                       child: CustomPaint(
                                         painter: _GardenPodiumPainter(
                                           mood: mood,
+                                          rotationAngle: rotationAngle,
                                         ),
                                       ),
                                     ),
-                                    for (
-                                      var i = 0;
-                                      i < visiblePlants.length;
-                                      i++
-                                    )
+                                    for (final slot in sortedSlots)
                                       _buildPlantNode(
                                         context,
-                                        plant: visiblePlants[i],
-                                        slot: slots[i],
-                                        phase: phase + i * 1.15,
+                                        plant: visiblePlants[slot.index],
+                                        slot: slot,
+                                        phase: phase + slot.index * 1.15,
                                       ),
                                   ],
                                 );
@@ -273,34 +432,46 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
                               avgLux: widget.atmosphere.averageIlluminanceLux,
                             ),
                           ),
-                          if (overflowCount > 0)
-                            Positioned(
-                              top: 10,
-                              right: 10,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: BotanicalColors.surfaceContainerLowest
-                                      .withValues(alpha: 0.9),
-                                  borderRadius:
-                                      BotanicalTokens.borderRadiusPill,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (visiblePlants.length >= 2)
+                                  const _TurntableHintPill(
+                                    key: Key('garden_turntable_hint'),
                                   ),
-                                  child: Text(
-                                    '+$overflowCount more',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: BotanicalColors.primary,
-                                        ),
+                                if (overflowCount > 0) ...[
+                                  const SizedBox(width: 6),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: BotanicalColors
+                                          .surfaceContainerLowest
+                                          .withValues(alpha: 0.9),
+                                      borderRadius:
+                                          BotanicalTokens.borderRadiusPill,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      child: Text(
+                                        '+$overflowCount more',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: BotanicalColors.primary,
+                                            ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
+                                ],
+                              ],
                             ),
+                          ),
                         ],
                       );
                     },
@@ -331,7 +502,7 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
   Widget _buildPlantNode(
     BuildContext context, {
     required PlantProfile plant,
-    required _GardenSlot slot,
+    required GardenTurntableSlot slot,
     required double phase,
   }) {
     final state = widget.statesById[plant.plantEntityId];
@@ -350,83 +521,91 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
       top: slot.baseY - nodeHeight,
       width: nodeWidth,
       height: nodeHeight,
-      child: GestureDetector(
-        key: Key('garden_plant_${plant.plantEntityId}'),
-        onTap: () => widget.onPlantTap(plant.plantEntityId),
-        behavior: HitTestBehavior.opaque,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.bottomCenter,
-          children: [
-            Positioned.fill(
-              bottom: 20,
-              child: CustomPaint(
-                painter: _PottedPlant3DPainter(
-                  speciesPid: plant.speciesPid,
-                  avatarStyleId: plant.avatarStyleId,
-                  sway: sway,
-                  isThirsty: isThirsty,
-                  isAttention: isAttention,
-                  isHealthy: isHealthy,
-                  glowStrength: 0.55 + 0.45 * math.sin(phase),
+      child: Opacity(
+        opacity: slot.opacity,
+        child: GestureDetector(
+          key: Key('garden_plant_${plant.plantEntityId}'),
+          onTap: () => widget.onPlantTap(plant.plantEntityId),
+          behavior: HitTestBehavior.opaque,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomCenter,
+            children: [
+              Positioned.fill(
+                bottom: 20,
+                child: CustomPaint(
+                  painter: _PottedPlant3DPainter(
+                    speciesPid: plant.speciesPid,
+                    avatarStyleId: plant.avatarStyleId,
+                    sway: sway,
+                    isThirsty: isThirsty,
+                    isAttention: isAttention,
+                    isHealthy: isHealthy,
+                    glowStrength: 0.55 + 0.45 * math.sin(phase),
+                  ),
                 ),
               ),
-            ),
-            if (isThirsty || isAttention)
-              Positioned(
-                top: 4 + bobY,
-                right: 2,
-                child: Container(
-                  key: Key('garden_water_drop_${plant.plantEntityId}'),
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: BotanicalColors.surfaceContainerLowest,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: BotanicalColors.alertAmber.withValues(alpha: 0.45),
-                      width: 1.5,
+              if (isThirsty || isAttention)
+                Positioned(
+                  top: 4 + bobY,
+                  right: 2,
+                  child: Container(
+                    key: Key('garden_water_drop_${plant.plantEntityId}'),
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: BotanicalColors.surfaceContainerLowest,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: BotanicalColors.alertAmber.withValues(
+                          alpha: 0.45,
+                        ),
+                        width: 1.5,
+                      ),
+                      boxShadow: BotanicalTokens.baseCardShadow,
                     ),
-                    boxShadow: BotanicalTokens.baseCardShadow,
+                    child: Icon(
+                      isThirsty
+                          ? Icons.water_drop_rounded
+                          : Icons.warning_amber_rounded,
+                      size: 16,
+                      color: BotanicalColors.alertAmber,
+                    ),
                   ),
-                  child: Icon(
-                    isThirsty
-                        ? Icons.water_drop_rounded
-                        : Icons.warning_amber_rounded,
-                    size: 16,
-                    color: BotanicalColors.alertAmber,
+                ),
+              Positioned(
+                bottom: 0,
+                child: Container(
+                  constraints: BoxConstraints(maxWidth: nodeWidth + 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: BotanicalColors.surfaceContainerLowest.withValues(
+                      alpha: 0.88,
+                    ),
+                    borderRadius: BotanicalTokens.borderRadiusPill,
+                    border: Border.all(
+                      color: isThirsty
+                          ? BotanicalColors.alertAmber.withValues(alpha: 0.45)
+                          : BotanicalColors.botanicalBorder,
+                    ),
+                  ),
+                  child: Text(
+                    _shortPlantName(plant.customName),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: BotanicalColors.onSurface,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-            Positioned(
-              bottom: 0,
-              child: Container(
-                constraints: BoxConstraints(maxWidth: nodeWidth + 10),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: BotanicalColors.surfaceContainerLowest.withValues(
-                    alpha: 0.88,
-                  ),
-                  borderRadius: BotanicalTokens.borderRadiusPill,
-                  border: Border.all(
-                    color: isThirsty
-                        ? BotanicalColors.alertAmber.withValues(alpha: 0.45)
-                        : BotanicalColors.botanicalBorder,
-                  ),
-                ),
-                child: Text(
-                  _shortPlantName(plant.customName),
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: BotanicalColors.onSurface,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -439,96 +618,42 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     }
     return words.last;
   }
-
-  List<_GardenSlot> _computeSlots(int count, double width, double height) {
-    final cx = width * 0.5;
-    final podiumCenterY = height * 0.78;
-    return switch (count) {
-      1 => [_GardenSlot(centerX: cx, baseY: podiumCenterY, scale: 1.05)],
-      2 => [
-        _GardenSlot(
-          centerX: cx - width * 0.20,
-          baseY: podiumCenterY - 8,
-          scale: 0.90,
-        ),
-        _GardenSlot(
-          centerX: cx + width * 0.20,
-          baseY: podiumCenterY + 6,
-          scale: 0.98,
-        ),
-      ],
-      3 => [
-        _GardenSlot(
-          centerX: cx - width * 0.28,
-          baseY: podiumCenterY - 6,
-          scale: 0.82,
-        ),
-        _GardenSlot(centerX: cx, baseY: podiumCenterY + 8, scale: 1.04),
-        _GardenSlot(
-          centerX: cx + width * 0.28,
-          baseY: podiumCenterY - 2,
-          scale: 0.84,
-        ),
-      ],
-      4 => [
-        _GardenSlot(
-          centerX: cx - width * 0.22,
-          baseY: podiumCenterY - 28,
-          scale: 0.76,
-        ),
-        _GardenSlot(
-          centerX: cx + width * 0.22,
-          baseY: podiumCenterY - 28,
-          scale: 0.76,
-        ),
-        _GardenSlot(
-          centerX: cx - width * 0.17,
-          baseY: podiumCenterY + 12,
-          scale: 0.94,
-        ),
-        _GardenSlot(
-          centerX: cx + width * 0.19,
-          baseY: podiumCenterY + 10,
-          scale: 0.92,
-        ),
-      ],
-      _ => [
-        _GardenSlot(
-          centerX: cx - width * 0.26,
-          baseY: podiumCenterY - 30,
-          scale: 0.72,
-        ),
-        _GardenSlot(
-          centerX: cx + width * 0.26,
-          baseY: podiumCenterY - 30,
-          scale: 0.72,
-        ),
-        _GardenSlot(
-          centerX: cx - width * 0.30,
-          baseY: podiumCenterY + 6,
-          scale: 0.80,
-        ),
-        _GardenSlot(centerX: cx, baseY: podiumCenterY + 14, scale: 0.98),
-        _GardenSlot(
-          centerX: cx + width * 0.30,
-          baseY: podiumCenterY + 6,
-          scale: 0.80,
-        ),
-      ],
-    };
-  }
 }
 
-class _GardenSlot {
-  const _GardenSlot({
-    required this.centerX,
-    required this.baseY,
-    required this.scale,
-  });
+class _TurntableHintPill extends StatelessWidget {
+  const _TurntableHintPill({super.key});
 
-  final double centerX;
-  final double baseY;
-  final double scale;
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: BotanicalColors.surfaceContainerLowest.withValues(alpha: 0.86),
+        borderRadius: BotanicalTokens.borderRadiusPill,
+        border: Border.all(color: BotanicalColors.botanicalBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.threesixty_rounded,
+              size: 13,
+              color: BotanicalColors.primary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '360°',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: BotanicalColors.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _LightingMoodPill extends StatelessWidget {
@@ -781,9 +906,10 @@ class _GardenBackdropPainter extends CustomPainter {
 }
 
 class _GardenPodiumPainter extends CustomPainter {
-  const _GardenPodiumPainter({required this.mood});
+  const _GardenPodiumPainter({required this.mood, required this.rotationAngle});
 
   final GardenLightingMood mood;
+  final double rotationAngle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -833,22 +959,55 @@ class _GardenPodiumPainter extends CustomPainter {
     );
 
     // Subtle concentric decorative groove ring
+    final ringRx = size.width * 0.31;
+    const ringRy = 19.0;
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(cx, podiumY),
-        width: size.width * 0.62,
-        height: 38,
+        width: ringRx * 2,
+        height: ringRy * 2,
       ),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
         ..color = const Color(0xFFE2ECE6),
     );
+
+    // Rotating radial turntable compass ticks on the podium surface
+    final tickPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+
+    const tickCount = 12;
+    for (var i = 0; i < tickCount; i++) {
+      final angle = rotationAngle + (2 * math.pi * i / tickCount);
+      final isMajor = i % 3 == 0;
+      final innerFactor = isMajor ? 0.88 : 0.94;
+      final outerFactor = 1.12;
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      final depthAlpha = isMajor ? 0.55 : 0.28;
+      tickPaint.color = BotanicalColors.primary.withValues(
+        alpha: depthAlpha * (0.55 + 0.45 * ((sinA + 1) * 0.5)),
+      );
+      canvas.drawLine(
+        Offset(
+          cx + cosA * ringRx * innerFactor,
+          podiumY + sinA * ringRy * innerFactor,
+        ),
+        Offset(
+          cx + cosA * ringRx * outerFactor,
+          podiumY + sinA * ringRy * outerFactor,
+        ),
+        tickPaint,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _GardenPodiumPainter oldDelegate) =>
-      oldDelegate.mood != mood;
+      oldDelegate.mood != mood || oldDelegate.rotationAngle != rotationAngle;
 }
 
 class _PottedPlant3DPainter extends CustomPainter {

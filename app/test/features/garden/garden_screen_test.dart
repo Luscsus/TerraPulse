@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import 'package:terrapulse_app/data/repositories/telemetry_repository.dart';
 import 'package:terrapulse_app/features/garden/garden_presenter.dart';
 import 'package:terrapulse_app/features/garden/garden_screen.dart';
 import 'package:terrapulse_app/features/garden/widgets/empty_garden_view.dart';
+import 'package:terrapulse_app/features/garden/widgets/virtual_garden_stage.dart';
 import 'package:terrapulse_app/features/plants/plant_status_presenter.dart';
 
 CachedPlantState _plantState({
@@ -303,6 +306,87 @@ void main() {
           find.byKey(const Key('empty_garden_animated_illustration')),
           findsNothing,
         );
+      },
+    );
+
+    test('computeTurntableSlots orbits plants 360 degrees with depth scaling and front focus', () {
+      final atZero = VirtualGardenStage.computeTurntableSlots(
+        count: 3,
+        width: 360,
+        height: 310,
+        rotationAngle: 0.0,
+      );
+      expect(VirtualGardenStage.frontMostIndex(atZero), 0);
+      expect(atZero[0].depth, closeTo(1.0, 0.001));
+      expect(atZero[0].scale, greaterThan(atZero[1].scale));
+      expect(atZero[0].scale, greaterThan(atZero[2].scale));
+
+      // Rotate by -2*pi/3 so plant 1 moves to front-center
+      final rotated = VirtualGardenStage.computeTurntableSlots(
+        count: 3,
+        width: 360,
+        height: 310,
+        rotationAngle: -2 * math.pi / 3,
+      );
+      expect(VirtualGardenStage.frontMostIndex(rotated), 1);
+      expect(rotated[1].depth, closeTo(1.0, 0.001));
+      expect(rotated[1].scale, greaterThan(rotated[0].scale));
+
+      // Full 360-degree rotation returns to initial positions
+      final fullCircle = VirtualGardenStage.computeTurntableSlots(
+        count: 3,
+        width: 360,
+        height: 310,
+        rotationAngle: 2 * math.pi,
+      );
+      for (var i = 0; i < 3; i++) {
+        expect(fullCircle[i].centerX, closeTo(atZero[i].centerX, 0.01));
+        expect(fullCircle[i].baseY, closeTo(atZero[i].baseY, 0.01));
+      }
+    });
+
+    testWidgets(
+      '360-degree turntable spins plants on horizontal drag and keeps tap-to-inspect working',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          _wrapGarden(
+            GardenScreen(
+              initialPlants: demo,
+              initialStates: states,
+              initialStreakDays: 14,
+              initialDisplayName: 'Alex',
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(find.byKey(const Key('garden_turntable_hint')), findsOneWidget);
+
+        final plant0Finder = find.byKey(const Key('garden_plant_usr_9f8a_s01'));
+        final initialX = tester.getCenter(plant0Finder).dx;
+
+        // Dragging right along the 3D stage moves the front-center plant right
+        // (first move crosses touch slop so PanGestureRecognizer enters update).
+        final stageCenter = tester.getCenter(
+          find.byKey(const Key('virtual_garden_3d_canvas')),
+        );
+        final gesture = await tester.startGesture(stageCenter);
+        await gesture.moveBy(const Offset(24, 0));
+        await tester.pump();
+        await gesture.moveBy(const Offset(80, 0));
+        await tester.pump();
+        final movedX = tester.getCenter(plant0Finder).dx;
+        expect(movedX, greaterThan(initialX));
+
+        await gesture.up();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // Tapping a plant after rotating still navigates to Plant Details
+        await tester.ensureVisible(plant0Finder);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tap(plant0Finder);
+        await tester.pumpAndSettle();
+        expect(find.text('Details:usr_9f8a_s01'), findsOneWidget);
       },
     );
   });

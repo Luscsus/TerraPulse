@@ -15,6 +15,7 @@ import '../../core/widgets/telemetry_status_badge.dart';
 import '../../data/models/plant_species.dart';
 import 'add_plant_wizard_controller.dart';
 import 'widgets/sensor_pairing_illustration.dart';
+import 'widgets/wizard_step_illustrations.dart';
 
 /// 3-step guided sensor & plant onboarding wizard (`/add-plant`, Issue #15).
 class AddPlantWizardScreen extends StatefulWidget {
@@ -305,6 +306,10 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          WifiMqttProvisioningIllustration(
+            plantEntityId: controller.plantEntityId,
+          ),
+          const SizedBox(height: BotanicalTokens.spaceMd),
           _FieldLabel('Network Name (SSID)'),
           TextField(
             key: const Key('wizard_ssid_field'),
@@ -399,15 +404,21 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (selected != null)
+          if (selected != null) ...[
             _SelectedSpeciesCard(
               species: selected,
               onChange: () {
                 _searchController.clear();
                 controller.clearSpecies();
               },
-            )
-          else
+            ),
+            if (controller.selectedSpeciesDetail != null) ...[
+              const SizedBox(height: 10),
+              SpeciesThresholdsPreviewCard(
+                detail: controller.selectedSpeciesDetail!,
+              ),
+            ],
+          ] else
             _buildSpeciesSearch(controller),
           const SizedBox(height: BotanicalTokens.spaceMd),
           _FieldLabel('Plant Nickname'),
@@ -510,6 +521,27 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
                   ),
               ],
             ),
+          ),
+        ] else if (_searchController.text.trim().isEmpty) ...[
+          const SizedBox(height: 12),
+          _FieldLabel('Popular Known Plants'),
+          Wrap(
+            key: const Key('wizard_popular_species_list'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final species in controller.popularSpecies)
+                ActionChip(
+                  key: Key('wizard_popular_${species.pid}'),
+                  avatar: const Icon(
+                    Icons.eco_outlined,
+                    size: 16,
+                    color: BotanicalColors.primary,
+                  ),
+                  label: Text(species.displayPid),
+                  onPressed: () => controller.selectSpecies(species),
+                ),
+            ],
           ),
         ],
       ],

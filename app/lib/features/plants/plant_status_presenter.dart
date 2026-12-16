@@ -82,6 +82,79 @@ PlantStatusPresentation evaluatePlantStatus(
     );
   }
 
+  final hasTempRange = plant.maxTemp > plant.minTemp && plant.maxTemp > 0;
+  if (hasTempRange && state.temperature != 0) {
+    if (state.temperature < plant.minTemp) {
+      return PlantStatusPresentation(
+        severity: PlantCareSeverity.needsAttention,
+        badgeLabel: 'Too Cold • ${state.temperature.round()}°C',
+        badgeTone: TelemetryBadgeTone.warning,
+        badgeIcon: Icons.thermostat_outlined,
+        indicatorColor: BotanicalColors.alertAmber,
+        isLowBattery: isLowBattery,
+      );
+    }
+    if (state.temperature > plant.maxTemp) {
+      return PlantStatusPresentation(
+        severity: PlantCareSeverity.needsAttention,
+        badgeLabel: 'Too Warm • ${state.temperature.round()}°C',
+        badgeTone: TelemetryBadgeTone.warning,
+        badgeIcon: Icons.thermostat_outlined,
+        indicatorColor: BotanicalColors.alertAmber,
+        isLowBattery: isLowBattery,
+      );
+    }
+  }
+
+  final hasHumidityRange =
+      plant.maxEnvHumid > plant.minEnvHumid && plant.maxEnvHumid > 0;
+  if (hasHumidityRange && state.airHumidity > 0) {
+    if (state.airHumidity < plant.minEnvHumid) {
+      return PlantStatusPresentation(
+        severity: PlantCareSeverity.needsAttention,
+        badgeLabel: 'Dry Air • ${state.airHumidity.round()}%',
+        badgeTone: TelemetryBadgeTone.warning,
+        badgeIcon: Icons.air_rounded,
+        indicatorColor: BotanicalColors.alertAmber,
+        isLowBattery: isLowBattery,
+      );
+    }
+    if (state.airHumidity > plant.maxEnvHumid) {
+      return PlantStatusPresentation(
+        severity: PlantCareSeverity.needsAttention,
+        badgeLabel: 'High Humidity • ${state.airHumidity.round()}%',
+        badgeTone: TelemetryBadgeTone.warning,
+        badgeIcon: Icons.air_rounded,
+        indicatorColor: BotanicalColors.alertAmber,
+        isLowBattery: isLowBattery,
+      );
+    }
+  }
+
+  final hasDliRange = plant.maxDli > plant.minDli && plant.maxDli > 0;
+  if (hasDliRange && state.dli > 0) {
+    if (state.dli < plant.minDli) {
+      return PlantStatusPresentation(
+        severity: PlantCareSeverity.needsAttention,
+        badgeLabel: 'Low Light • ${state.dli.toStringAsFixed(1)} DLI',
+        badgeTone: TelemetryBadgeTone.warning,
+        badgeIcon: Icons.wb_sunny_outlined,
+        indicatorColor: BotanicalColors.alertAmber,
+        isLowBattery: isLowBattery,
+      );
+    }
+    if (state.dli > plant.maxDli) {
+      return PlantStatusPresentation(
+        severity: PlantCareSeverity.needsAttention,
+        badgeLabel: 'Intense Light • ${state.dli.toStringAsFixed(1)} DLI',
+        badgeTone: TelemetryBadgeTone.warning,
+        badgeIcon: Icons.wb_sunny_rounded,
+        indicatorColor: BotanicalColors.alertAmber,
+        isLowBattery: isLowBattery,
+      );
+    }
+  }
+
   if (hasProblemState || (healthScore > 0 && healthScore < 70)) {
     final scorePart = healthScore > 0 ? ' • $healthScore%' : '';
     return PlantStatusPresentation(

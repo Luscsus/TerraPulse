@@ -1,6 +1,8 @@
+import '../../core/network/api_exception.dart';
 import '../../core/network/open_plantbook_client.dart';
 import '../local/cached_plant_state_box.dart';
 import '../local/plant_profile_box.dart';
+import '../models/known_plant_species.dart';
 import '../models/plant_species.dart';
 
 /// Manages the plants of the garden stored in `PlantProfileBox` and the
@@ -27,16 +29,50 @@ class PlantRepository {
   Stream<List<PlantProfile>> watchPlants() =>
       _plantBox.watch().map((_) => _plantBox.getAll());
 
-  /// Searches OpenPlantbook species by common or botanical name.
-  Future<List<PlantSpeciesSummary>> searchSpecies(String query) =>
-      _openPlantbook.searchPlants(query);
+  /// Whether live OpenPlantbook API credentials are configured.
+  bool get isOpenPlantbookConfigured => _openPlantbook.isConfigured;
 
-  /// Loads species details (thresholds) from OpenPlantbook.
-  Future<PlantSpeciesDetail> getSpeciesDetail(String speciesPid) =>
-      _openPlantbook.getPlantDetail(speciesPid);
+  /// Curated popular indoor species with OpenPlantbook-aligned thresholds.
+  List<PlantSpeciesSummary> get popularSpecies =>
+      knownPlantSpeciesCatalog.map(summaryFromDetail).toList();
+
+  /// Searches OpenPlantbook species by common or botanical name, falling back
+  /// to the curated OpenPlantbook catalog when API credentials are not set.
+  Future<List<PlantSpeciesSummary>> searchSpecies(String query) async {
+    if (!_openPlantbook.isConfigured) {
+      return searchKnownPlantSpecies(query);
+    }
+    return _openPlantbook.searchPlants(query);
+  }
+
+  /// Loads species details (thresholds) from OpenPlantbook, falling back to
+  /// the curated catalog when API credentials are not set or when offline for
+  /// a known species.
+  Future<PlantSpeciesDetail> getSpeciesDetail(String speciesPid) async {
+    if (!_openPlantbook.isConfigured) {
+      final fallback = findKnownPlantSpecies(speciesPid);
+      if (fallback != null) {
+        return fallback;
+      }
+      throw ApiException(
+        'Species "$speciesPid" is not in the offline catalog and OpenPlantbook '
+        'credentials are not configured.',
+      );
+    }
+    try {
+      return await _openPlantbook.getPlantDetail(speciesPid);
+    } on ApiException {
+      final fallback = findKnownPlantSpecies(speciesPid);
+      if (fallback != null) {
+        return fallback;
+      }
+      rethrow;
+    }
+  }
 
   /// Saves a new plant (or replaces one with the same [plantEntityId]) using
-  /// the optimal thresholds of [speciesPid] from OpenPlantbook.
+  /// the optimal thresholds of [speciesPid] from OpenPlantbook (or the curated
+  /// catalog when unconfigured/offline).
   Future<PlantProfile> savePlant({
     required String plantEntityId,
     required String customName,
@@ -44,7 +80,7 @@ class PlantRepository {
     required String speciesPid,
     int avatarStyleId = 0,
   }) async {
-    final species = await _openPlantbook.getPlantDetail(speciesPid);
+    final species = await getSpeciesDetail(speciesPid);
     final plant = plantProfileFromSpecies(
       plantEntityId: plantEntityId,
       customName: customName,

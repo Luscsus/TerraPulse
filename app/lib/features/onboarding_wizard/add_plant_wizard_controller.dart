@@ -94,10 +94,20 @@ class AddPlantWizardController extends ChangeNotifier {
 
   PlantSpeciesSummary? _selectedSpecies;
   PlantSpeciesSummary? get selectedSpecies => _selectedSpecies;
+  PlantSpeciesDetail? _selectedSpeciesDetail;
+  PlantSpeciesDetail? get selectedSpeciesDetail => _selectedSpeciesDetail;
+  int _detailGeneration = 0;
   String _nickname = '';
   String get nickname => _nickname;
   String _placementZone = placementZones.first;
   String get placementZone => _placementZone;
+
+  /// Curated known houseplants with OpenPlantbook optimal thresholds.
+  List<PlantSpeciesSummary> get popularSpecies =>
+      _plantRepository.popularSpecies;
+
+  /// Whether live OpenPlantbook API credentials are active.
+  bool get isOpenPlantbookLive => _plantRepository.isOpenPlantbookConfigured;
 
   bool _isSaving = false;
   bool get isSaving => _isSaving;
@@ -217,14 +227,32 @@ class AddPlantWizardController extends ChangeNotifier {
 
   void selectSpecies(PlantSpeciesSummary species) {
     _selectedSpecies = species;
+    _selectedSpeciesDetail = null;
     _searchResults = const [];
     _searchError = null;
     _notify();
+    unawaited(_loadSelectedSpeciesDetail(species.pid));
+  }
+
+  Future<void> _loadSelectedSpeciesDetail(String pid) async {
+    final generation = ++_detailGeneration;
+    try {
+      final detail = await _plantRepository.getSpeciesDetail(pid);
+      if (generation != _detailGeneration || _selectedSpecies?.pid != pid) {
+        return;
+      }
+      _selectedSpeciesDetail = detail;
+      _notify();
+    } on ApiException {
+      // Threshold preview is best-effort; savePlant() will surface errors.
+    }
   }
 
   /// Returns to the species search ("Change").
   void clearSpecies() {
+    _detailGeneration++;
     _selectedSpecies = null;
+    _selectedSpeciesDetail = null;
     _notify();
   }
 

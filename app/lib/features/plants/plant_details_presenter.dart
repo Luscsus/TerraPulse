@@ -191,6 +191,54 @@ String formatRelativeAge(DateTime? timestamp, {DateTime? now}) {
     );
   }
 
+  final humidityStatus = plant != null && state.airHumidity > 0
+      ? evaluateMetricRange(
+          state.airHumidity,
+          plant.minEnvHumid,
+          plant.maxEnvHumid,
+        )
+      : MetricRangeStatus.unknown;
+
+  if (humidityStatus == MetricRangeStatus.low) {
+    return (
+      title: 'Low Air Humidity',
+      body:
+          'Air humidity is ${state.airHumidity.round()}%, below the recommended ${plant!.minEnvHumid.round()}–${plant.maxEnvHumid.round()}% OpenPlantbook range. Consider misting or a humidity tray.',
+      isWarning: true,
+    );
+  }
+
+  if (humidityStatus == MetricRangeStatus.high) {
+    return (
+      title: 'High Air Humidity',
+      body:
+          'Air humidity is ${state.airHumidity.round()}%, above the recommended ${plant!.maxEnvHumid.round()}% upper bound. Improve airflow around the foliage.',
+      isWarning: true,
+    );
+  }
+
+  final dliStatus = plant != null && state.dli > 0
+      ? evaluateMetricRange(state.dli, plant.minDli, plant.maxDli)
+      : MetricRangeStatus.unknown;
+
+  if (dliStatus == MetricRangeStatus.low) {
+    return (
+      title: 'Insufficient Daily Light',
+      body:
+          'Daily light integral is ${state.dli.toStringAsFixed(1)} mol/m²/d (ideal ${plant!.minDli.toStringAsFixed(1)}–${plant.maxDli.toStringAsFixed(1)}). Move closer to a brighter window.',
+      isWarning: true,
+    );
+  }
+
+  if (dliStatus == MetricRangeStatus.high) {
+    return (
+      title: 'Excessive Light Exposure',
+      body:
+          'Daily light integral reached ${state.dli.toStringAsFixed(1)} mol/m²/d, above the ${plant!.maxDli.toStringAsFixed(1)} limit. Filter direct midday sun to avoid leaf scorch.',
+      isWarning: true,
+    );
+  }
+
   final streakLine = streaks != null && streaks.currentStreak > 0
       ? ' Maintaining a ${streaks.currentStreak}-day healthy streak (${streaks.healthScorePercent}% recent vigor).'
       : '';

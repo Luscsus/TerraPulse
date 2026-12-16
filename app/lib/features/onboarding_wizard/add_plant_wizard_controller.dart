@@ -50,11 +50,15 @@ class AddPlantWizardController extends ChangeNotifier {
     required this._provisioningClient,
     required PlantRepository plantRepository,
     required String localUserId,
+    String? reconfigurePlantEntityId,
   }) : _plantRepository = plantRepository,
-       plantEntityId = nextPlantEntityId(
-         localUserId,
-         plantRepository.getPlants().map((p) => p.plantEntityId),
-       ),
+       isReconfiguringSensor = reconfigurePlantEntityId != null,
+       plantEntityId =
+           reconfigurePlantEntityId ??
+           nextPlantEntityId(
+             localUserId,
+             plantRepository.getPlants().map((p) => p.plantEntityId),
+           ),
        _avatarStyleId = plantRepository.getPlants().length % 3,
        _zones = knownPlacementZones(plantRepository.getPlants());
 
@@ -64,6 +68,13 @@ class AddPlantWizardController extends ChangeNotifier {
 
   /// Id given to the sensor and used as the Hive / TimescaleDB key.
   final String plantEntityId;
+
+  /// Steps 1–2 only, for an existing plant's new sensor or Wi-Fi (#28). The
+  /// sensor gets the plant's existing id, so its history continues.
+  final bool isReconfiguringSensor;
+
+  /// Number of steps shown in the progress header.
+  int get stepCount => isReconfiguringSensor ? 2 : 3;
 
   WizardStep _step = WizardStep.hardwareSync;
   WizardStep get step => _step;

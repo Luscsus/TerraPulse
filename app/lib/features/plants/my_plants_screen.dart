@@ -380,7 +380,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
         const Spacer(),
         _CircleActionButton(
           key: const Key('my_plants_search_toggle'),
-          icon: _searchExpanded ? BotanicalIcons.close : BotanicalIcons.search,
+          glyph: _searchExpanded ? BotanicalGlyph.close : BotanicalGlyph.search,
           active: _searchExpanded || _searchQuery.isNotEmpty,
           tooltip: 'Search plants',
           onTap: () {
@@ -396,7 +396,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
         const SizedBox(width: 8),
         _CircleActionButton(
           key: const Key('my_plants_filter_toggle'),
-          icon: BotanicalIcons.filter,
+          glyph: BotanicalGlyph.filter,
           active: _filtersExpanded || hasActiveFilters,
           tooltip: 'Filter plants',
           onTap: () {
@@ -417,10 +417,13 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
       onChanged: (value) => setState(() => _searchQuery = value),
       decoration: InputDecoration(
         hintText: 'Search by name, species, or room...',
-        prefixIcon: const Icon(
-          BotanicalIcons.search,
-          color: BotanicalColors.mutedSlate,
-          size: 19,
+        prefixIcon: const Padding(
+          padding: EdgeInsets.all(13),
+          child: BotanicalIcon(
+            BotanicalGlyph.search,
+            color: BotanicalColors.mutedSlate,
+            size: 18,
+          ),
         ),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -428,7 +431,7 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
                   _searchController.clear();
                   setState(() => _searchQuery = '');
                 },
-                icon: const Icon(BotanicalIcons.close, size: 16),
+                icon: const BotanicalIcon(BotanicalGlyph.close, size: 16),
               )
             : null,
       ),
@@ -500,14 +503,14 @@ class _MyPlantsScreenState extends State<MyPlantsScreen> {
 
 class _CircleActionButton extends StatelessWidget {
   const _CircleActionButton({
-    required this.icon,
+    required this.glyph,
     required this.active,
     required this.tooltip,
     required this.onTap,
     super.key,
   });
 
-  final IconData icon;
+  final BotanicalGlyph glyph;
   final bool active;
   final String tooltip;
   final VoidCallback onTap;
@@ -527,12 +530,15 @@ class _CircleActionButton extends StatelessWidget {
           child: SizedBox(
             width: 40,
             height: 40,
-            child: Icon(
-              icon,
-              size: 20,
-              color: active
-                  ? BotanicalColors.primary
-                  : BotanicalColors.onSurface,
+            child: Center(
+              child: BotanicalIcon(
+                glyph,
+                size: 19,
+                fillProgress: active ? 1.0 : 0.0,
+                color: active
+                    ? BotanicalColors.primary
+                    : BotanicalColors.onSurface,
+              ),
             ),
           ),
         ),
@@ -572,10 +578,13 @@ class _DiagnosticBanner extends StatelessWidget {
                     color: BotanicalColors.secondaryContainer,
                     borderRadius: BotanicalTokens.borderRadiusMd,
                   ),
-                  child: const Icon(
-                    BotanicalIcons.brandLeaf,
-                    color: BotanicalColors.primary,
-                    size: 22,
+                  child: const Center(
+                    child: BotanicalIcon(
+                      BotanicalGlyph.brandLeaf,
+                      color: BotanicalColors.primary,
+                      size: 22,
+                      fillProgress: 1.0,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -590,12 +599,15 @@ class _DiagnosticBanner extends StatelessWidget {
                           : BotanicalColors.primary,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      hasAlert
-                          ? BotanicalIcons.waterDrop
-                          : BotanicalIcons.sparkle,
-                      size: 11,
-                      color: BotanicalColors.onPrimary,
+                    child: Center(
+                      child: BotanicalIcon(
+                        hasAlert
+                            ? BotanicalGlyph.waterDrop
+                            : BotanicalGlyph.sparkle,
+                        size: 11,
+                        color: BotanicalColors.onPrimary,
+                        fillProgress: 1.0,
+                      ),
                     ),
                   ),
                 ),

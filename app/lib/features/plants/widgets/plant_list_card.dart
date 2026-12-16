@@ -121,8 +121,8 @@ class PlantListCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
-                    BotanicalIcons.chevronRight,
+                  const BotanicalIcon(
+                    BotanicalGlyph.chevronRight,
                     color: BotanicalColors.mutedSlate,
                     size: 18,
                   ),

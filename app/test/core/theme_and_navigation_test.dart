@@ -123,29 +123,21 @@ void main() {
   });
 
   group('TerraPulseBottomNav (Botanical Dock)', () {
-    test(
-      'uses distinct icons for Settings and Filter with active variants',
-      () {
-        expect(BotanicalIcons.settings, isNot(equals(BotanicalIcons.filter)));
-        expect(
-          BotanicalIcons.garden,
-          isNot(equals(BotanicalIcons.gardenActive)),
-        );
-        expect(
-          BotanicalIcons.plants,
-          isNot(equals(BotanicalIcons.plantsActive)),
-        );
-        expect(
-          BotanicalIcons.settings,
-          isNot(equals(BotanicalIcons.settingsActive)),
-        );
-      },
-    );
+    test('uses distinct semantic glyphs for navigation and filtering', () {
+      expect(BotanicalGlyph.settings, isNot(equals(BotanicalGlyph.filter)));
+      expect(BotanicalGlyph.garden, isNot(equals(BotanicalGlyph.plants)));
+    });
 
     testWidgets(
-      'swaps active/inactive icons and slides indicator across tabs and pageProgress',
+      'morphs active fillProgress and slides indicator across tabs and pageProgress',
       (WidgetTester tester) async {
         var selectedTab = 0;
+
+        BotanicalIcon findGlyph(BotanicalGlyph glyph) {
+          return tester
+              .widgetList<BotanicalIcon>(find.byType(BotanicalIcon))
+              .firstWhere((icon) => icon.glyph == glyph);
+        }
 
         Widget buildHarness({required int index, double? progress}) {
           return MaterialApp(
@@ -166,9 +158,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('nav_botanical_dock')), findsOneWidget);
-        expect(find.byIcon(BotanicalIcons.gardenActive), findsOneWidget);
-        expect(find.byIcon(BotanicalIcons.plants), findsOneWidget);
-        expect(find.byIcon(BotanicalIcons.settings), findsOneWidget);
+        expect(findGlyph(BotanicalGlyph.garden).fillProgress, 1.0);
+        expect(findGlyph(BotanicalGlyph.plants).fillProgress, 0.0);
+        expect(findGlyph(BotanicalGlyph.settings).fillProgress, 0.0);
 
         final leftAt0 = tester
             .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
@@ -181,6 +173,14 @@ void main() {
             .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
             .dx;
         expect(leftAtHalf, greaterThan(leftAt0));
+        expect(
+          findGlyph(BotanicalGlyph.garden).fillProgress,
+          closeTo(0.5, 0.01),
+        );
+        expect(
+          findGlyph(BotanicalGlyph.plants).fillProgress,
+          closeTo(0.5, 0.01),
+        );
 
         // Settled on Settings (2)
         await tester.pumpWidget(buildHarness(index: 2));
@@ -189,8 +189,8 @@ void main() {
             .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
             .dx;
         expect(leftAt2, greaterThan(leftAtHalf));
-        expect(find.byIcon(BotanicalIcons.settingsActive), findsOneWidget);
-        expect(find.byIcon(BotanicalIcons.garden), findsOneWidget);
+        expect(findGlyph(BotanicalGlyph.settings).fillProgress, 1.0);
+        expect(findGlyph(BotanicalGlyph.garden).fillProgress, 0.0);
 
         await tester.tap(find.byKey(const Key('nav_tab_plants')));
         expect(selectedTab, 1);

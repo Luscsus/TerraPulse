@@ -38,20 +38,17 @@ class TerraPulseBottomNav extends StatelessWidget {
     _DockTabSpec(
       key: Key('nav_tab_garden'),
       label: 'Garden',
-      icon: BotanicalIcons.garden,
-      selectedIcon: BotanicalIcons.gardenActive,
+      glyph: BotanicalGlyph.garden,
     ),
     _DockTabSpec(
       key: Key('nav_tab_plants'),
       label: 'Plants',
-      icon: BotanicalIcons.plants,
-      selectedIcon: BotanicalIcons.plantsActive,
+      glyph: BotanicalGlyph.plants,
     ),
     _DockTabSpec(
       key: Key('nav_tab_settings'),
       label: 'Settings',
-      icon: BotanicalIcons.settings,
-      selectedIcon: BotanicalIcons.settingsActive,
+      glyph: BotanicalGlyph.settings,
     ),
   ];
 
@@ -115,14 +112,12 @@ class _DockTabSpec {
   const _DockTabSpec({
     required this.key,
     required this.label,
-    required this.icon,
-    required this.selectedIcon,
+    required this.glyph,
   });
 
   final Key key;
   final String label;
-  final IconData icon;
-  final IconData selectedIcon;
+  final BotanicalGlyph glyph;
 }
 
 class _BotanicalPillTrack extends StatelessWidget {
@@ -275,10 +270,11 @@ class _DockTabItem extends StatelessWidget {
               children: [
                 Transform.scale(
                   scale: iconScale,
-                  child: Icon(
-                    isVisuallyActive ? spec.selectedIcon : spec.icon,
-                    size: 21,
+                  child: BotanicalIcon(
+                    spec.glyph,
+                    size: 22,
                     color: iconColor,
+                    fillProgress: activeAmount,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -369,10 +365,12 @@ class _AddPlantOrbButtonState extends State<_AddPlantOrbButton> {
                         BotanicalMotion.micro,
                       ),
                       curve: BotanicalMotion.pressCurve,
-                      child: const Icon(
-                        BotanicalIcons.add,
-                        color: BotanicalColors.onPrimary,
-                        size: 24,
+                      child: const Center(
+                        child: BotanicalIcon(
+                          BotanicalGlyph.add,
+                          color: BotanicalColors.onPrimary,
+                          size: 24,
+                        ),
                       ),
                     ),
                   ),

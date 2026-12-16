@@ -58,10 +58,13 @@ class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
                   color: BotanicalColors.primary.withValues(alpha: 0.14),
                 ),
               ),
-              child: const Icon(
-                BotanicalIcons.brandLeaf,
-                color: BotanicalColors.primary,
-                size: 20,
+              child: const Center(
+                child: BotanicalIcon(
+                  BotanicalGlyph.brandLeaf,
+                  color: BotanicalColors.primary,
+                  size: 20,
+                  fillProgress: 1.0,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -97,10 +100,10 @@ class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
               icon: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(
+                  BotanicalIcon(
                     hasUnreadAlert
-                        ? BotanicalIcons.notificationsAlert
-                        : BotanicalIcons.notifications,
+                        ? BotanicalGlyph.notificationsAlert
+                        : BotanicalGlyph.notifications,
                     color: BotanicalColors.onSurface,
                     size: 22,
                   ),
@@ -137,10 +140,12 @@ class TerraPulseAppBar extends StatelessWidget implements PreferredSizeWidget {
                   child: const SizedBox(
                     width: 38,
                     height: 38,
-                    child: Icon(
-                      BotanicalIcons.profile,
-                      color: BotanicalColors.onPrimary,
-                      size: 19,
+                    child: Center(
+                      child: BotanicalIcon(
+                        BotanicalGlyph.profile,
+                        color: BotanicalColors.onPrimary,
+                        size: 19,
+                      ),
                     ),
                   ),
                 ),

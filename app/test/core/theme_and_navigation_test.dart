@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:terrapulse_app/app.dart';
 import 'package:terrapulse_app/core/navigation/app_routes.dart';
 import 'package:terrapulse_app/core/theme/botanical_colors.dart';
+import 'package:terrapulse_app/core/theme/botanical_icons.dart';
 import 'package:terrapulse_app/core/theme/botanical_theme.dart';
 import 'package:terrapulse_app/core/theme/botanical_typography.dart';
+import 'package:terrapulse_app/core/widgets/terrapulse_bottom_nav.dart';
 
 void main() {
   group('BotanicalTheme', () {
@@ -117,6 +119,108 @@ void main() {
 
       expect(find.text('Plant Details'), findsOneWidget);
       expect(find.text('usr_9f8a_s01'), findsOneWidget);
+    });
+  });
+
+  group('TerraPulseBottomNav (Botanical Dock)', () {
+    test(
+      'uses distinct icons for Settings and Filter with active variants',
+      () {
+        expect(BotanicalIcons.settings, isNot(equals(BotanicalIcons.filter)));
+        expect(
+          BotanicalIcons.garden,
+          isNot(equals(BotanicalIcons.gardenActive)),
+        );
+        expect(
+          BotanicalIcons.plants,
+          isNot(equals(BotanicalIcons.plantsActive)),
+        );
+        expect(
+          BotanicalIcons.settings,
+          isNot(equals(BotanicalIcons.settingsActive)),
+        );
+      },
+    );
+
+    testWidgets(
+      'swaps active/inactive icons and slides indicator across tabs and pageProgress',
+      (WidgetTester tester) async {
+        var selectedTab = 0;
+
+        Widget buildHarness({required int index, double? progress}) {
+          return MaterialApp(
+            theme: BotanicalTheme.light,
+            home: Scaffold(
+              body: const SizedBox.expand(),
+              bottomNavigationBar: TerraPulseBottomNav(
+                currentIndex: index,
+                pageProgress: progress,
+                onSelectTab: (i) => selectedTab = i,
+                onAddPlantTap: () {},
+              ),
+            ),
+          );
+        }
+
+        await tester.pumpWidget(buildHarness(index: 0));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('nav_botanical_dock')), findsOneWidget);
+        expect(find.byIcon(BotanicalIcons.gardenActive), findsOneWidget);
+        expect(find.byIcon(BotanicalIcons.plants), findsOneWidget);
+        expect(find.byIcon(BotanicalIcons.settings), findsOneWidget);
+
+        final leftAt0 = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+
+        // Continuous mid-swipe progress between Garden (0) and Plants (1)
+        await tester.pumpWidget(buildHarness(index: 0, progress: 0.5));
+        await tester.pump();
+        final leftAtHalf = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+        expect(leftAtHalf, greaterThan(leftAt0));
+
+        // Settled on Settings (2)
+        await tester.pumpWidget(buildHarness(index: 2));
+        await tester.pumpAndSettle();
+        final leftAt2 = tester
+            .getTopLeft(find.byKey(const Key('nav_sliding_indicator')))
+            .dx;
+        expect(leftAt2, greaterThan(leftAtHalf));
+        expect(find.byIcon(BotanicalIcons.settingsActive), findsOneWidget);
+        expect(find.byIcon(BotanicalIcons.garden), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav_tab_plants')));
+        expect(selectedTab, 1);
+      },
+    );
+
+    testWidgets('renders cleanly without overflow on narrow 320px screens', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BotanicalTheme.light,
+          home: Scaffold(
+            body: const SizedBox.expand(),
+            bottomNavigationBar: TerraPulseBottomNav(
+              currentIndex: 1,
+              onSelectTab: (_) {},
+              onAddPlantTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('nav_botanical_dock')), findsOneWidget);
+      expect(find.byKey(const Key('nav_add_plant_button')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

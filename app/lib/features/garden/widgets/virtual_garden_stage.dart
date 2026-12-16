@@ -225,7 +225,7 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     }
   }
 
-  void _onPanUpdate(DragUpdateDetails details) {
+  void _onHorizontalDragStart(DragStartDetails details) {
     if (_tiltXController.isAnimating) {
       _tiltXController.stop();
     }
@@ -235,24 +235,32 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     if (_rotationController.isAnimating) {
       _rotationController.stop();
     }
+  }
 
-    if (_visibleCount >= 2) {
-      // Dragging right (delta.dx > 0) moves the front-center plant right by
-      // decreasing rotationAngle (centerX = cx - sin(rotation) * radiusX).
-      _rotationController.value -= details.delta.dx * 0.011;
-    } else {
-      // Single-plant mode: gentle 3D inspection yaw + podium compass rotation.
-      _rotationController.value -= details.delta.dx * 0.011;
-      _tiltYController.value =
-          (_tiltYController.value + details.delta.dx * 0.0045)
-              .clamp(-0.24, 0.24)
-              .toDouble();
+  void _onHorizontalDragUpdate(DragUpdateDetails details) {
+    if (_tiltYController.isAnimating) {
+      _tiltYController.stop();
+    }
+    if (_rotationController.isAnimating) {
+      _rotationController.stop();
     }
 
-    _tiltXController.value =
-        (_tiltXController.value - details.delta.dy * 0.0028)
-            .clamp(-0.12, 0.12)
-            .toDouble();
+    final dx = details.delta.dx;
+    if (_visibleCount >= 2) {
+      // Dragging right (dx > 0) moves the front-center plant right by
+      // decreasing rotationAngle (centerX = cx - sin(rotation) * radiusX).
+      _rotationController.value -= dx * 0.011;
+      // Add subtle dynamic 3D bank while spinning that springs back on release.
+      _tiltYController.value = (_tiltYController.value + dx * 0.0012)
+          .clamp(-0.08, 0.08)
+          .toDouble();
+    } else {
+      // Single-plant mode: gentle 3D inspection yaw + podium compass rotation.
+      _rotationController.value -= dx * 0.011;
+      _tiltYController.value = (_tiltYController.value + dx * 0.0045)
+          .clamp(-0.24, 0.24)
+          .toDouble();
+    }
   }
 
   void _springBackTilt({double velocityX = 0.0, double velocityY = 0.0}) {
@@ -288,19 +296,15 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     }
   }
 
-  void _onPanEnd(DragEndDetails details) {
-    final vx = (-details.velocity.pixelsPerSecond.dy * 0.00045).clamp(
-      -1.8,
-      1.8,
-    );
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    final primaryVelocity = details.primaryVelocity ?? 0.0;
     final vy = _visibleCount >= 2
-        ? 0.0
-        : (details.velocity.pixelsPerSecond.dx * 0.00055).clamp(-1.8, 1.8);
-    _springBackTilt(velocityX: vx, velocityY: vy);
+        ? (primaryVelocity * 0.00018).clamp(-0.8, 0.8)
+        : (primaryVelocity * 0.00055).clamp(-1.8, 1.8);
+    _springBackTilt(velocityY: vy);
 
     if (!BotanicalMotion.reduceMotion(context)) {
-      final angularVelocity = (-details.velocity.pixelsPerSecond.dx * 0.0085)
-          .clamp(-14.0, 14.0);
+      final angularVelocity = (-primaryVelocity * 0.0085).clamp(-14.0, 14.0);
       if (angularVelocity.abs() > 0.35) {
         _rotationController.animateWith(
           FrictionSimulation(0.24, _rotationController.value, angularVelocity),
@@ -309,7 +313,7 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
     }
   }
 
-  void _onPanCancel() => _springBackTilt();
+  void _onHorizontalDragCancel() => _springBackTilt();
 
   @override
   Widget build(BuildContext context) {
@@ -333,9 +337,11 @@ class _VirtualGardenStageState extends State<VirtualGardenStage>
           children: [
             GestureDetector(
               key: const Key('virtual_garden_3d_canvas'),
-              onPanUpdate: _onPanUpdate,
-              onPanEnd: _onPanEnd,
-              onPanCancel: _onPanCancel,
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: _onHorizontalDragStart,
+              onHorizontalDragUpdate: _onHorizontalDragUpdate,
+              onHorizontalDragEnd: _onHorizontalDragEnd,
+              onHorizontalDragCancel: _onHorizontalDragCancel,
               child: ClipRRect(
                 borderRadius: BotanicalTokens.borderRadiusLg,
                 child: SizedBox(

@@ -389,5 +389,51 @@ void main() {
         expect(find.text('Details:usr_9f8a_s01'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'horizontal drag on 3D turntable wins over parent PageView swipe',
+      (WidgetTester tester) async {
+        final pageController = PageController();
+        addTearDown(pageController.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: BotanicalTheme.light,
+            home: PageView(
+              controller: pageController,
+              children: [
+                GardenScreen(
+                  initialPlants: demo,
+                  initialStates: states,
+                  initialStreakDays: 14,
+                  initialDisplayName: 'Alex',
+                ),
+                const Scaffold(body: Center(child: Text('Plants Page'))),
+              ],
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final plant0Finder = find.byKey(const Key('garden_plant_usr_9f8a_s01'));
+        final initialX = tester.getCenter(plant0Finder).dx;
+
+        // Swipe left directly on the 3D stage (direction that would normally
+        // trigger PageView to move from page 0 -> page 1).
+        await tester.fling(
+          find.byKey(const Key('virtual_garden_3d_canvas')),
+          const Offset(-160, 0),
+          900,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Parent PageView must remain on page 0 while the turntable rotated.
+        expect(pageController.page, closeTo(0.0, 0.01));
+        expect(
+          tester.getCenter(plant0Finder).dx,
+          isNot(closeTo(initialX, 1.0)),
+        );
+      },
+    );
   });
 }

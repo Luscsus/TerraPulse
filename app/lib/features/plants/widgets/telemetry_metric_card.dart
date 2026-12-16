@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/botanical_colors.dart';
 import '../../../core/theme/botanical_tokens.dart';
 import '../../../core/theme/botanical_typography.dart';
+import '../../../core/widgets/botanical_pressable.dart';
 import '../plant_details_presenter.dart';
 
 /// Compact telemetry metric card for the 2x2 grid on Plant Details.
@@ -42,7 +43,7 @@ class TelemetryMetricCard extends StatelessWidget {
       MetricRangeStatus.unknown => BotanicalColors.mutedSlate,
     };
 
-    return DecoratedBox(
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         color: BotanicalColors.surfaceContainerLowest,
         borderRadius: BotanicalTokens.borderRadiusLg,
@@ -163,5 +164,7 @@ class TelemetryMetricCard extends StatelessWidget {
         ),
       ),
     );
+
+    return BotanicalPressable(enabled: onTap != null, child: card);
   }
 }

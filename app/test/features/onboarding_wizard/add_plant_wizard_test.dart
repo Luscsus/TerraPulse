@@ -277,6 +277,16 @@ void main() {
       expect(controller.step, WizardStep.network);
       expect(find.text('Step 2 of 3'), findsOneWidget);
       expect(find.byKey(const Key('wizard_ssid_field')), findsOneWidget);
+      expect(find.byKey(const Key('wizard_progress_bar')), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        closeTo(2 / 3, 0.01),
+      );
+      expect(find.byType(SizeTransition), findsWidgets);
     });
 
     testWidgets('skip, pick species, name and save returns to garden', (

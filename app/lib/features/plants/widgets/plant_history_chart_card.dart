@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/botanical_colors.dart';
+import '../../../core/theme/botanical_motion.dart';
 import '../../../core/theme/botanical_tokens.dart';
 import '../../../core/theme/botanical_typography.dart';
 import '../../../core/widgets/botanical_card.dart';
@@ -55,9 +56,22 @@ class PlantHistoryChartCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      selectedMetric.chartTitle,
-                      style: textTheme.headlineSmall,
+                    AnimatedSwitcher(
+                      duration: BotanicalMotion.duration(
+                        context,
+                        BotanicalMotion.fast,
+                      ),
+                      switchInCurve: BotanicalMotion.emphasizedDecelerate,
+                      switchOutCurve: BotanicalMotion.emphasizedAccelerate,
+                      layoutBuilder: (currentChild, previousChildren) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [...previousChildren, ?currentChild],
+                      ),
+                      child: Text(
+                        selectedMetric.chartTitle,
+                        key: ValueKey(selectedMetric.chartTitle),
+                        style: textTheme.headlineSmall,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -82,7 +96,10 @@ class PlantHistoryChartCard extends StatelessWidget {
                     label: Text(metric.shortLabel),
                     selected: selectedMetric == metric,
                     visualDensity: VisualDensity.compact,
-                    onSelected: (_) => onMetricChanged(metric),
+                    onSelected: (_) {
+                      BotanicalMotion.selectionHaptic();
+                      onMetricChanged(metric);
+                    },
                   ),
                   if (metric != DetailChartMetric.values.last)
                     const SizedBox(width: 6),
@@ -94,12 +111,21 @@ class PlantHistoryChartCard extends StatelessWidget {
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
-              child: Text(
-                'Target Zone (${_formatRange(optimalRange.$1, optimalRange.$2, selectedMetric)})',
-                style: BotanicalTypography.tabular(
-                  textTheme.labelSmall!.copyWith(
-                    color: BotanicalColors.primary,
-                    fontWeight: FontWeight.w600,
+              child: AnimatedSwitcher(
+                duration: BotanicalMotion.duration(
+                  context,
+                  BotanicalMotion.fast,
+                ),
+                child: Text(
+                  'Target Zone (${_formatRange(optimalRange.$1, optimalRange.$2, selectedMetric)})',
+                  key: ValueKey(
+                    '${selectedMetric.name}_${optimalRange.$1}_${optimalRange.$2}',
+                  ),
+                  style: BotanicalTypography.tabular(
+                    textTheme.labelSmall!.copyWith(
+                      color: BotanicalColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -114,12 +140,7 @@ class PlantHistoryChartCard extends StatelessWidget {
 
   Widget _buildChartBody(BuildContext context, (double, double)? optimalRange) {
     if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(
-          color: BotanicalColors.primary,
-          strokeWidth: 2.5,
-        ),
-      );
+      return const _ChartShimmerSkeleton(key: Key('chart_shimmer_skeleton'));
     }
 
     if (errorMessage != null) {
@@ -174,6 +195,8 @@ class PlantHistoryChartCard extends StatelessWidget {
     final labelStep = math.max(1, (validPoints.length / 4).ceil());
 
     return LineChart(
+      duration: BotanicalMotion.duration(context, BotanicalMotion.medium),
+      curve: BotanicalMotion.emphasizedDecelerate,
       LineChartData(
         minX: 0,
         maxX: math.max(1, validPoints.length - 1).toDouble(),
@@ -424,9 +447,16 @@ class _RangeToggle extends StatelessWidget {
             for (final range in HistoryRange.values)
               GestureDetector(
                 key: Key('history_range_${range.apiValue}'),
-                onTap: () => onChanged(range),
+                onTap: () {
+                  BotanicalMotion.selectionHaptic();
+                  onChanged(range);
+                },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
+                  duration: BotanicalMotion.duration(
+                    context,
+                    BotanicalMotion.fast,
+                  ),
+                  curve: BotanicalMotion.emphasizedDecelerate,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 5,
@@ -455,4 +485,163 @@ class _RangeToggle extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChartShimmerSkeleton extends StatefulWidget {
+  const _ChartShimmerSkeleton({super.key});
+
+  @override
+  State<_ChartShimmerSkeleton> createState() => _ChartShimmerSkeletonState();
+}
+
+class _ChartShimmerSkeletonState extends State<_ChartShimmerSkeleton>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _isLooping = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shouldLoop = BotanicalMotion.shouldRunAmbientLoop(context);
+    if (shouldLoop == _isLooping) {
+      return;
+    }
+    _isLooping = shouldLoop;
+    if (shouldLoop) {
+      _controller ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1400),
+      )..repeat();
+    } else {
+      _controller?.dispose();
+      _controller = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      return CustomPaint(
+        size: const Size(double.infinity, 200),
+        painter: const _ChartShimmerPainter(shimmerPosition: 0.35),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        return CustomPaint(
+          size: const Size(double.infinity, 200),
+          painter: _ChartShimmerPainter(shimmerPosition: controller.value),
+        );
+      },
+    );
+  }
+}
+
+class _ChartShimmerPainter extends CustomPainter {
+  const _ChartShimmerPainter({required this.shimmerPosition});
+
+  final double shimmerPosition;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final chartRect = Rect.fromLTWH(38, 10, size.width - 46, size.height - 38);
+
+    // Subtle botanical target-zone wash
+    final targetRect = Rect.fromLTWH(
+      chartRect.left,
+      chartRect.top + chartRect.height * 0.25,
+      chartRect.width,
+      chartRect.height * 0.42,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(targetRect, const Radius.circular(8)),
+      Paint()..color = BotanicalColors.mintHighlight.withValues(alpha: 0.4),
+    );
+
+    // Horizontal guide bars + Y-axis label stubs
+    final linePaint = Paint()
+      ..color = BotanicalColors.botanicalBorder.withValues(alpha: 0.55)
+      ..strokeWidth = 1;
+    final stubPaint = Paint()
+      ..color = BotanicalColors.surfaceContainerHigh.withValues(alpha: 0.8);
+
+    for (var i = 0; i < 4; i++) {
+      final y = chartRect.top + (chartRect.height / 3) * i;
+      canvas.drawLine(
+        Offset(chartRect.left, y),
+        Offset(chartRect.right, y),
+        linePaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(4, y - 4, 24, 8),
+          const Radius.circular(4),
+        ),
+        stubPaint,
+      );
+    }
+
+    // Bottom X-axis label stubs
+    for (var i = 0; i < 4; i++) {
+      final x = chartRect.left + (chartRect.width - 34) * (i / 3);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, size.height - 16, 34, 8),
+          const Radius.circular(4),
+        ),
+        stubPaint,
+      );
+    }
+
+    // Soft wave curve placeholder with moving shimmer gradient
+    final sweepCenter = -0.3 + shimmerPosition * 1.6;
+    final shimmerShader = LinearGradient(
+      begin: Alignment(sweepCenter - 0.45, 0),
+      end: Alignment(sweepCenter + 0.45, 0),
+      colors: [
+        BotanicalColors.surfaceContainerHigh.withValues(alpha: 0.55),
+        BotanicalColors.secondaryContainer.withValues(alpha: 0.85),
+        BotanicalColors.surfaceContainerHigh.withValues(alpha: 0.55),
+      ],
+    ).createShader(chartRect);
+
+    final wavePath = Path()
+      ..moveTo(chartRect.left, chartRect.top + chartRect.height * 0.62)
+      ..cubicTo(
+        chartRect.left + chartRect.width * 0.25,
+        chartRect.top + chartRect.height * 0.30,
+        chartRect.left + chartRect.width * 0.50,
+        chartRect.top + chartRect.height * 0.72,
+        chartRect.left + chartRect.width * 0.75,
+        chartRect.top + chartRect.height * 0.38,
+      )
+      ..quadraticBezierTo(
+        chartRect.left + chartRect.width * 0.90,
+        chartRect.top + chartRect.height * 0.24,
+        chartRect.right,
+        chartRect.top + chartRect.height * 0.42,
+      );
+
+    canvas.drawPath(
+      wavePath,
+      Paint()
+        ..shader = shimmerShader
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChartShimmerPainter oldDelegate) =>
+      oldDelegate.shimmerPosition != shimmerPosition;
 }

@@ -7,6 +7,7 @@ import '../../core/network/sensor_provisioning_client.dart';
 import '../../data/local/plant_profile_box.dart';
 import '../../data/models/plant_species.dart';
 import '../../data/repositories/plant_repository.dart';
+import '../plants/widgets/placement_zone_picker.dart';
 
 /// The three steps of the Add Sensor & Plant wizard.
 enum WizardStep { hardwareSync, network, plantProfile }
@@ -16,9 +17,6 @@ enum SensorLinkStatus { unknown, checking, connected, notFound }
 
 /// Progress of sending Wi-Fi + MQTT settings to the sensor.
 enum ProvisioningStatus { idle, sending, success, failed }
-
-/// Placement zones offered in step 3.
-const List<String> placementZones = ['Living Room', 'Balcony', 'Office'];
 
 /// Builds the next `plant_entity_id` for [localUserId], e.g. `usr_9f8a_s01`.
 ///
@@ -57,7 +55,8 @@ class AddPlantWizardController extends ChangeNotifier {
          localUserId,
          plantRepository.getPlants().map((p) => p.plantEntityId),
        ),
-       _avatarStyleId = plantRepository.getPlants().length % 3;
+       _avatarStyleId = plantRepository.getPlants().length % 3,
+       _zones = knownPlacementZones(plantRepository.getPlants());
 
   final SensorProvisioningClient _provisioningClient;
   final PlantRepository _plantRepository;
@@ -99,7 +98,12 @@ class AddPlantWizardController extends ChangeNotifier {
   int _detailGeneration = 0;
   String _nickname = '';
   String get nickname => _nickname;
-  String _placementZone = placementZones.first;
+  final List<String> _zones;
+
+  /// Default zones, zones already used in the garden and zones created in
+  /// this wizard (Issue #29).
+  List<String> get zones => List.unmodifiable(_zones);
+  String _placementZone = defaultPlacementZones.first;
   String get placementZone => _placementZone;
 
   /// Curated known houseplants with OpenPlantbook optimal thresholds.
@@ -262,6 +266,19 @@ class AddPlantWizardController extends ChangeNotifier {
 
   void setPlacementZone(String zone) {
     _placementZone = zone;
+    _notify();
+  }
+
+  /// Adds a custom placement zone (unless it already exists) and selects it.
+  void addPlacementZone(String zone) {
+    final name = canonicalZone(_zones, zone);
+    if (name.isEmpty) {
+      return;
+    }
+    if (!containsZone(_zones, name)) {
+      _zones.add(name);
+    }
+    _placementZone = name;
     _notify();
   }
 

@@ -191,6 +191,22 @@ void main() {
       expect(controller.provisioningError, isNotNull);
     });
 
+    test('custom placement zones are added once and selected', () {
+      final controller = AddPlantWizardController(
+        provisioningClient: _sensor(),
+        plantRepository: plants,
+        localUserId: 'usr_1a2b3c4d',
+      );
+      expect(controller.zones, ['Living Room', 'Balcony', 'Office']);
+
+      controller.addPlacementZone('  Kitchen ');
+      controller.addPlacementZone('kitchen');
+      controller.addPlacementZone('balcony');
+
+      expect(controller.zones, ['Living Room', 'Balcony', 'Office', 'Kitchen']);
+      expect(controller.placementZone, 'Balcony');
+    });
+
     test('numbers new plants after existing ones', () async {
       await plants.savePlantProfile(
         const PlantProfile(

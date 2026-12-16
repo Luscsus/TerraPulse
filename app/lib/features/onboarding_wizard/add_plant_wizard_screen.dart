@@ -14,6 +14,7 @@ import '../../core/theme/botanical_typography.dart';
 import '../../core/widgets/botanical_card.dart';
 import '../../core/widgets/telemetry_status_badge.dart';
 import '../../data/models/plant_species.dart';
+import '../plants/widgets/placement_zone_picker.dart';
 import 'add_plant_wizard_controller.dart';
 import 'widgets/sensor_pairing_illustration.dart';
 import 'widgets/wizard_step_illustrations.dart';
@@ -479,25 +480,12 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
           ),
           const SizedBox(height: BotanicalTokens.spaceMd),
           _FieldLabel('Placement Zone'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final zone in placementZones)
-                ChoiceChip(
-                  key: Key('wizard_zone_$zone'),
-                  label: Text(zone),
-                  avatar: Icon(
-                    _zoneIcon(zone),
-                    size: 16,
-                    color: controller.placementZone == zone
-                        ? BotanicalColors.onPrimary
-                        : BotanicalColors.onSurface,
-                  ),
-                  selected: controller.placementZone == zone,
-                  onSelected: (_) => controller.setPlacementZone(zone),
-                ),
-            ],
+          PlacementZonePicker(
+            keyPrefix: 'wizard',
+            zones: controller.zones,
+            selected: controller.placementZone,
+            onSelected: controller.setPlacementZone,
+            onZoneCreated: controller.addPlacementZone,
           ),
         ],
       ),
@@ -592,12 +580,6 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
       ],
     );
   }
-
-  IconData _zoneIcon(String zone) => switch (zone) {
-    'Balcony' => Icons.balcony_outlined,
-    'Office' => Icons.desk_outlined,
-    _ => Icons.weekend_outlined,
-  };
 }
 
 // ------------------------------------------------------------------ Widgets

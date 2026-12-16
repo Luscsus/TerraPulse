@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle ambient drop shadow beneath leaf inside 66x66 safe zone -->
+    <path
+        android:pathData="M32.5,77.5 C30,52 46.5,33.5 76.5,33.5 C76.5,62 58,79.5 32.5,77.5 Z"
+        android:fillColor="#2A002110" />
+
+    <!-- Sculpted TerraPulse Botanical Leaf -->
+    <path android:pathData="M32,76 C29.5,50.5 46,32 76,32 C76,60.5 57.5,78 32,76 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="76"
+                android:startY="32"
+                android:endX="32"
+                android:endY="76"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="0.56" android:color="#E8FDF0" />
+                <item android:offset="1.0" android:color="#B1F2BE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp integrated telemetry heartbeat pulse vein -->
+    <path
+        android:pathData="M32,76 L43.5,64.5 L48.2,64.5 L52.2,50.5 L57.8,63.2 L62.0,54.2 L65.6,54.2 L70.2,46.0"
+        android:strokeWidth="3.5"
+        android:strokeColor="#006037"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

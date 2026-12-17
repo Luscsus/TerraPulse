@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/sensor_provisioning_client.dart';
 import '../../data/local/plant_profile_box.dart';
+import '../../data/models/known_plant_species.dart';
 import '../../data/models/plant_species.dart';
 import '../../data/repositories/plant_repository.dart';
 import '../plants/widgets/placement_zone_picker.dart';
@@ -94,6 +95,8 @@ class AddPlantWizardController extends ChangeNotifier {
   bool get skippedProvisioning => _skippedProvisioning;
 
   // Step 3
+  String _searchQuery = '';
+  String get searchQuery => _searchQuery;
   List<PlantSpeciesSummary> _searchResults = const [];
   List<PlantSpeciesSummary> get searchResults => _searchResults;
   bool _isSearching = false;
@@ -120,6 +123,38 @@ class AddPlantWizardController extends ChangeNotifier {
   /// Curated known houseplants with OpenPlantbook optimal thresholds.
   List<PlantSpeciesSummary> get popularSpecies =>
       _plantRepository.popularSpecies;
+
+  /// Interactive species list shown in Step 3 (#38): filters known species
+  /// immediately as the user types and merges live OpenPlantbook API results.
+  List<PlantSpeciesSummary> get interactiveSpeciesList {
+    final trimmed = _searchQuery.trim();
+    if (trimmed.isEmpty && _searchResults.isEmpty) {
+      return popularSpecies;
+    }
+
+    final merged = <String, PlantSpeciesSummary>{};
+    for (final hit in _searchResults) {
+      merged[hit.pid.toLowerCase()] = hit;
+    }
+    if (trimmed.isNotEmpty) {
+      for (final local in searchKnownPlantSpecies(trimmed)) {
+        merged.putIfAbsent(local.pid.toLowerCase(), () => local);
+      }
+    }
+    return merged.values.toList(growable: false);
+  }
+
+  /// Updates the search text immediately on every keystroke so the interactive
+  /// species list filters live while remote search debounces (#38).
+  void updateSearchQuery(String query) {
+    _searchQuery = query;
+    if (query.trim().isEmpty) {
+      _searchResults = const [];
+      _searchError = null;
+      _isSearching = false;
+    }
+    _notify();
+  }
 
   /// Whether live OpenPlantbook API credentials are active.
   bool get isOpenPlantbookLive => _plantRepository.isOpenPlantbookConfigured;
@@ -209,6 +244,7 @@ class AddPlantWizardController extends ChangeNotifier {
 
   /// Step 3: searches OpenPlantbook. Results of older queries are ignored.
   Future<void> searchSpecies(String query) async {
+    _searchQuery = query;
     final generation = ++_searchGeneration;
     if (query.trim().isEmpty) {
       _searchResults = const [];
@@ -228,13 +264,15 @@ class AddPlantWizardController extends ChangeNotifier {
         return;
       }
       _searchResults = results;
-      _searchError = results.isEmpty ? 'No species found for "$query".' : null;
+      _searchError = results.isEmpty && searchKnownPlantSpecies(query).isEmpty
+          ? 'No species found for "$query".'
+          : null;
     } on ApiException catch (e) {
       if (generation != _searchGeneration) {
         return;
       }
       _searchResults = const [];
-      _searchError = e.message;
+      _searchError = searchKnownPlantSpecies(query).isEmpty ? e.message : null;
     }
     _isSearching = false;
     _notify();
@@ -243,6 +281,7 @@ class AddPlantWizardController extends ChangeNotifier {
   void selectSpecies(PlantSpeciesSummary species) {
     _selectedSpecies = species;
     _selectedSpeciesDetail = null;
+    _searchQuery = '';
     _searchResults = const [];
     _searchError = null;
     _notify();

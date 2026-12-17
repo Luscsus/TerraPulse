@@ -7,6 +7,7 @@ import '../../data/local/notification_preferences_box.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/plant_repository.dart';
 import '../../data/repositories/telemetry_repository.dart';
+import '../plants/plant_status_presenter.dart';
 
 /// State and actions of the Settings screen (Issue #16): profile statistics,
 /// optional Firebase sign-in / sync / log out / delete account, and the
@@ -35,6 +36,11 @@ class SettingsController extends ChangeNotifier {
   /// Average health score of plants with cached telemetry, or `null`.
   int? _vigorAverage;
   int? get vigorAverage => _vigorAverage;
+
+  /// Number of plants currently needing watering or care attention.
+  int _alertPlantCount = 0;
+  int get alertPlantCount => _alertPlantCount;
+  bool get hasPlantAlerts => _alertPlantCount > 0;
 
   bool get isCloudAuthAvailable => _authRepository.isCloudAuthAvailable;
 
@@ -69,6 +75,13 @@ class SettingsController extends ChangeNotifier {
     final changed = await _notificationService.setEnabled(kind, enabled);
     _load();
     return changed;
+  }
+
+  /// Updates the user's local profile nickname (#33).
+  Future<bool> updateDisplayName(String displayName) async {
+    await _authRepository.updateDisplayName(displayName);
+    _load();
+    return true;
   }
 
   /// Signs in with Google and links the account to the local profile.
@@ -117,9 +130,13 @@ class SettingsController extends ChangeNotifier {
     _profile = _authRepository.currentProfile;
     final plants = _plantRepository.getPlants();
     _plantCount = plants.length;
+    final cachedStates = _telemetryRepository.getCachedStates();
+    final statesById = {for (final s in cachedStates) s.plantEntityId: s};
+    _alertPlantCount = plants
+        .where((p) => evaluatePlantStatus(p, statesById[p.plantEntityId]).needsAction)
+        .length;
     final ids = plants.map((p) => p.plantEntityId).toSet();
-    final scores = _telemetryRepository
-        .getCachedStates()
+    final scores = cachedStates
         .where((s) => ids.contains(s.plantEntityId))
         .map((s) => s.healthScorePercent)
         .toList();

@@ -25,6 +25,8 @@ class PlantProfile {
     required this.maxLightLux,
     required this.minDli,
     required this.maxDli,
+    this.lastMistedAt,
+    this.mistCount = 0,
   });
 
   final String plantEntityId;
@@ -43,6 +45,8 @@ class PlantProfile {
   final double maxLightLux;
   final double minDli;
   final double maxDli;
+  final DateTime? lastMistedAt;
+  final int mistCount;
 
   PlantProfile copyWith({
     String? customName,
@@ -60,6 +64,8 @@ class PlantProfile {
     double? maxLightLux,
     double? minDli,
     double? maxDli,
+    DateTime? lastMistedAt,
+    int? mistCount,
   }) {
     return PlantProfile(
       plantEntityId: plantEntityId,
@@ -78,6 +84,8 @@ class PlantProfile {
       maxLightLux: maxLightLux ?? this.maxLightLux,
       minDli: minDli ?? this.minDli,
       maxDli: maxDli ?? this.maxDli,
+      lastMistedAt: lastMistedAt ?? this.lastMistedAt,
+      mistCount: mistCount ?? this.mistCount,
     );
   }
 }
@@ -110,13 +118,15 @@ class PlantProfileAdapter extends TypeAdapter<PlantProfile> {
       maxLightLux: _toDouble(fields[13]),
       minDli: _toDouble(fields[14]),
       maxDli: _toDouble(fields[15]),
+      lastMistedAt: fields[16] as DateTime?,
+      mistCount: (fields[17] as num?)?.toInt() ?? 0,
     );
   }
 
   @override
   void write(BinaryWriter writer, PlantProfile obj) {
     writer
-      ..writeByte(16)
+      ..writeByte(18)
       ..writeByte(0)
       ..write(obj.plantEntityId)
       ..writeByte(1)
@@ -148,7 +158,11 @@ class PlantProfileAdapter extends TypeAdapter<PlantProfile> {
       ..writeByte(14)
       ..write(obj.minDli)
       ..writeByte(15)
-      ..write(obj.maxDli);
+      ..write(obj.maxDli)
+      ..writeByte(16)
+      ..write(obj.lastMistedAt)
+      ..writeByte(17)
+      ..write(obj.mistCount);
   }
 
   static double _toDouble(Object? value) => (value as num?)?.toDouble() ?? 0;

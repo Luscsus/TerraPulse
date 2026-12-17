@@ -23,6 +23,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 20000,
     minLightMmol: 1500,
     maxLightMmol: 5500,
+    imageUrl:
+        'https://opb-img.plantbook.io/monstera%20deliciosa.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'epipremnum aureum',
@@ -39,6 +41,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 18000,
     minLightMmol: 1000,
     maxLightMmol: 4500,
+    imageUrl:
+        'https://opb-img.plantbook.io/epipremnum%20aureum.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'ficus lyrata',
@@ -55,6 +59,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 25000,
     minLightMmol: 2000,
     maxLightMmol: 6000,
+    imageUrl:
+        'https://opb-img.plantbook.io/ficus%20lyrata.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'sansevieria trifasciata',
@@ -71,6 +77,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 25000,
     minLightMmol: 1200,
     maxLightMmol: 6000,
+    imageUrl:
+        'https://opb-img.plantbook.io/sansevieria%20trifasciata.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'spathiphyllum wallisii',
@@ -87,6 +95,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 15000,
     minLightMmol: 1200,
     maxLightMmol: 4000,
+    imageUrl:
+        'https://opb-img.plantbook.io/spathiphyllum%20wallisii.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'zamioculcas zamiifolia',
@@ -103,6 +113,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 18000,
     minLightMmol: 1000,
     maxLightMmol: 4500,
+    imageUrl:
+        'https://opb-img.plantbook.io/zamioculcas%20zamiifolia.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'calathea orbifolia',
@@ -119,6 +131,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 12000,
     minLightMmol: 1200,
     maxLightMmol: 3500,
+    imageUrl:
+        'https://opb-img.plantbook.io/calathea%20orbifolia.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'aloe vera',
@@ -135,6 +149,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 35000,
     minLightMmol: 2500,
     maxLightMmol: 8000,
+    imageUrl:
+        'https://opb-img.plantbook.io/aloe%20vera.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'chlorophytum comosum',
@@ -151,6 +167,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 20000,
     minLightMmol: 1500,
     maxLightMmol: 5000,
+    imageUrl:
+        'https://opb-img.plantbook.io/chlorophytum%20comosum.jpg',
   ),
   PlantSpeciesDetail(
     pid: 'ocimum basilicum',
@@ -167,6 +185,8 @@ const List<PlantSpeciesDetail> knownPlantSpeciesCatalog = [
     maxLightLux: 35000,
     minLightMmol: 3000,
     maxLightMmol: 8500,
+    imageUrl:
+        'https://opb-img.plantbook.io/ocimum%20basilicum.jpg',
   ),
 ];
 
@@ -178,7 +198,12 @@ PlantSpeciesSummary summaryFromDetail(PlantSpeciesDetail detail) =>
       displayPid: detail.displayPid,
       alias: detail.alias,
       category: detail.category,
+      imageUrl: detail.imageUrl,
     );
+
+/// Builds the official OpenPlantbook CDN photo URL for any species [pid].
+String openPlantbookPhotoUrl(String pid) =>
+    'https://opb-img.plantbook.io/${Uri.encodeComponent(pid.trim().toLowerCase())}.jpg';
 
 /// Searches [knownPlantSpeciesCatalog] by botanical name, common alias, or
 /// category.

@@ -157,6 +157,24 @@ class PlantRepository {
     return updated;
   }
 
+  /// Logs a misting event for [plantEntityId] and persists the timestamp and
+  /// count in Hive (#32).
+  Future<PlantProfile> logMist(
+    String plantEntityId, {
+    DateTime? mistedAt,
+  }) async {
+    final existing = _plantBox.get(plantEntityId);
+    if (existing == null) {
+      throw StateError('Plant $plantEntityId does not exist.');
+    }
+    final updated = existing.copyWith(
+      lastMistedAt: mistedAt ?? DateTime.now(),
+      mistCount: existing.mistCount + 1,
+    );
+    await _plantBox.put(updated);
+    return updated;
+  }
+
   /// Removes a plant together with its cached state.
   Future<void> deletePlant(String plantEntityId) async {
     await _plantBox.delete(plantEntityId);

@@ -26,6 +26,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   SettingsController? _controller;
   bool _ownsController = false;
+  final _notificationsSectionKey = GlobalKey();
 
   @override
   void didChangeDependencies() {
@@ -135,6 +136,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _editNickname() async {
+    final controller = _controller;
+    if (controller == null) {
+      return;
+    }
+    final initial = controller.profile?.displayName ?? 'Gardener';
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditNicknameDialog(initialName: initial),
+    );
+    if (updated == null || !mounted) {
+      return;
+    }
+    final ok = await controller.updateDisplayName(updated);
+    if (ok && mounted) {
+      final savedName = controller.profile?.displayName ?? updated.trim();
+      _showMessage('Nickname updated to $savedName.');
+    }
+  }
+
+  void _onNotificationsTap() {
+    final notificationsContext = _notificationsSectionKey.currentContext;
+    if (notificationsContext != null) {
+      Scrollable.ensureVisible(
+        notificationsContext,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    final controller = _controller;
+    final plantCount = controller?.plantCount ?? 0;
+    final alertCount = controller?.alertPlantCount ?? 0;
+    final msg = plantCount == 0
+        ? 'No active plant alerts.'
+        : alertCount > 0
+        ? '$alertCount plant(s) need attention.'
+        : 'All $plantCount plants look healthy!';
+    _showMessage(msg);
+  }
+
   void _showMessage(String text) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
@@ -144,11 +185,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final controller = _controller;
 
     return Scaffold(
-      appBar: const TerraPulseAppBar(title: 'Settings'),
+      appBar: TerraPulseAppBar(
+        title: 'Settings',
+        hasUnreadAlert: controller?.hasPlantAlerts ?? false,
+        onNotificationsTap: _onNotificationsTap,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(BotanicalTokens.screenPadding),
         children: [
-          _ProfileCard(controller: controller),
+          _ProfileCard(
+            controller: controller,
+            onEditNickname: controller != null ? _editNickname : null,
+          ),
           const SizedBox(height: BotanicalTokens.spaceLg),
           const _SectionHeader(
             icon: Icons.cloud_sync_outlined,
@@ -158,7 +206,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 10),
           _buildAccountCard(controller),
           const SizedBox(height: BotanicalTokens.spaceLg),
-          const _SectionHeader(
+          _SectionHeader(
+            key: _notificationsSectionKey,
             icon: Icons.notifications_active_outlined,
             title: 'PUSH NOTIFICATIONS',
             caption: 'Real-time alerts',
@@ -371,9 +420,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.controller});
+  const _ProfileCard({
+    required this.controller,
+    this.onEditNickname,
+  });
 
   final SettingsController? controller;
+  final VoidCallback? onEditNickname;
 
   @override
   Widget build(BuildContext context) {
@@ -407,11 +460,30 @@ class _ProfileCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      profile?.displayName ?? 'Gardener',
-                      style: textTheme.titleLarge,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            profile?.displayName ?? 'Gardener',
+                            key: const Key('settings_display_name_text'),
+                            style: textTheme.titleLarge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (onEditNickname != null)
+                          IconButton(
+                            key: const Key('settings_edit_nickname_button'),
+                            onPressed: onEditNickname,
+                            tooltip: 'Edit nickname',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: BotanicalColors.primary,
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -518,6 +590,7 @@ class _SectionHeader extends StatelessWidget {
     required this.title,
     this.badge,
     this.caption,
+    super.key,
   });
 
   final IconData icon;
@@ -541,6 +614,62 @@ class _SectionHeader extends StatelessWidget {
         if (badge != null)
           TelemetryStatusBadge(label: badge!, tone: TelemetryBadgeTone.healthy),
         if (caption != null) Text(caption!, style: textTheme.labelSmall),
+      ],
+    );
+  }
+}
+
+class _EditNicknameDialog extends StatefulWidget {
+  const _EditNicknameDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_EditNicknameDialog> createState() => _EditNicknameDialogState();
+}
+
+class _EditNicknameDialogState extends State<_EditNicknameDialog> {
+  late final TextEditingController _textController;
+
+  @override
+  void initState() {
+    super.initState();
+    _textController = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Change Nickname'),
+      content: TextField(
+        key: const Key('settings_nickname_field'),
+        controller: _textController,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.done,
+        decoration: const InputDecoration(
+          labelText: 'Nickname',
+          hintText: 'Enter your nickname',
+          prefixIcon: Icon(Icons.person_outline_rounded),
+        ),
+        onSubmitted: (value) => Navigator.of(context).pop(value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('settings_save_nickname_button'),
+          onPressed: () => Navigator.of(context).pop(_textController.text),
+          child: const Text('Save'),
+        ),
       ],
     );
   }

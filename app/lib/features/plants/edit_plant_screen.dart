@@ -98,6 +98,48 @@ class _EditPlantScreenState extends State<EditPlantScreen> {
     context.pop(true);
   }
 
+  Future<void> _confirmDelete() async {
+    final controller = _controller;
+    if (controller == null) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete "${controller.plant.customName}"?'),
+        content: const Text(
+          'This removes the plant and its cached readings from this device. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('edit_plant_confirm_delete_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: BotanicalColors.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    await controller.deletePlant();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${controller.plant.customName} was removed.'),
+      ),
+    );
+    context.go(AppRoutes.plants);
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -177,6 +219,16 @@ class _EditPlantScreenState extends State<EditPlantScreen> {
                         )
                       : const Icon(Icons.check_rounded),
                   label: const Text('Save Changes'),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  key: const Key('edit_plant_delete_button'),
+                  onPressed: controller.isSaving ? null : _confirmDelete,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: const Text('Delete Plant'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: BotanicalColors.error,
+                  ),
                 ),
                 const SizedBox(height: BotanicalTokens.spaceLg),
               ],

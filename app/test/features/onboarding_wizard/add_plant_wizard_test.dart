@@ -402,18 +402,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // One-tap pick from Popular Known Plants
+        // Live search filters the interactive list immediately as user types (#38)
         expect(
           find.byKey(const Key('wizard_popular_species_list')),
           findsOneWidget,
         );
-        final pothosChip = find.byKey(
-          const Key('wizard_popular_epipremnum aureum'),
+        await tester.enterText(
+          find.byKey(const Key('wizard_species_search_field')),
+          'pothos',
         );
-        await tester.ensureVisible(pothosChip);
+        await tester.pump();
+        final pothosTile = find.byKey(
+          const Key('wizard_species_epipremnum aureum'),
+        );
+        expect(pothosTile, findsOneWidget);
+        await tester.ensureVisible(pothosTile);
         await tester.pump();
         await tester.runAsync(() async {
-          await tester.tap(pothosChip);
+          await tester.tap(pothosTile);
           await Future<void>.delayed(const Duration(milliseconds: 50));
         });
         await tester.pumpAndSettle();

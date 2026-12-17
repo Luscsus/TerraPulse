@@ -316,6 +316,78 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
     }
   }
 
+  /// Logs a misting event specifically for this plant (#32).
+  Future<void> _logMist() async {
+    final plant = _plant;
+    if (plant == null) {
+      return;
+    }
+    final now = DateTime.now();
+    PlantProfile updated;
+    if (_plantRepo != null && _plantRepo!.getPlant(plant.plantEntityId) != null) {
+      updated = await _plantRepo!.logMist(plant.plantEntityId, mistedAt: now);
+    } else {
+      updated = plant.copyWith(
+        lastMistedAt: now,
+        mistCount: plant.mistCount + 1,
+      );
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _plant = updated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Misting logged for ${updated.customName}.'),
+      ),
+    );
+  }
+
+  /// Confirms and deletes this plant and its cached telemetry (#31).
+  Future<void> _confirmDeletePlant() async {
+    final plant = _plant;
+    if (plant == null) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete "${plant.customName}"?'),
+        content: const Text(
+          'This removes the plant and its cached readings from this device. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('plant_details_confirm_delete_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: BotanicalColors.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    await _plantRepo?.deletePlant(plant.plantEntityId);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${plant.customName} was removed.')),
+    );
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutes.plants);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final plant = _plant;
@@ -348,6 +420,16 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
               tooltip: 'Edit plant',
               icon: const Icon(Icons.edit_outlined),
               onPressed: _openEditor,
+            ),
+          if (plant != null)
+            IconButton(
+              key: const Key('plant_details_delete_button'),
+              tooltip: 'Delete plant',
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                color: BotanicalColors.error,
+              ),
+              onPressed: _confirmDeletePlant,
             ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -422,6 +504,13 @@ class _PlantDetailsScreenState extends State<PlantDetailsScreen> {
               body: insight.body,
               isWarning: insight.isWarning,
             ),
+            if (plant != null) ...[
+              const SizedBox(height: BotanicalTokens.spaceMd),
+              _PlantMistTrackingCard(
+                plant: plant,
+                onLogMist: _logMist,
+              ),
+            ],
             const SizedBox(height: BotanicalTokens.spaceMd),
             Row(
               children: [
@@ -1008,6 +1097,81 @@ class _ThresholdRow extends StatelessWidget {
         ),
         if (!isLast) const Divider(),
       ],
+    );
+  }
+}
+
+/// Per-plant misting care tracker (#32) replacing the global Quick Mist card.
+class _PlantMistTrackingCard extends StatelessWidget {
+  const _PlantMistTrackingCard({
+    required this.plant,
+    required this.onLogMist,
+  });
+
+  final PlantProfile plant;
+  final VoidCallback onLogMist;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final lastMistedText = plant.lastMistedAt == null
+        ? 'Not misted yet'
+        : 'Last misted ${formatRelativeAge(plant.lastMistedAt)}';
+    final countLabel = plant.mistCount == 1
+        ? '1 mist logged'
+        : '${plant.mistCount} mists logged';
+
+    return BotanicalCard(
+      key: const Key('plant_details_mist_card'),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: const BoxDecoration(
+              color: BotanicalColors.alertAmberSurface,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.air_rounded,
+              color: BotanicalColors.tertiary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mist Care Tracking',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$lastMistedText • $countLabel',
+                  key: const Key('plant_details_mist_summary'),
+                  style: BotanicalTypography.tabular(
+                    textTheme.bodySmall!.copyWith(
+                      color: BotanicalColors.secondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonalIcon(
+            key: const Key('plant_details_mist_button'),
+            onPressed: onLogMist,
+            icon: const Icon(Icons.water_drop_outlined, size: 16),
+            label: const Text('Mist'),
+          ),
+        ],
+      ),
     );
   }
 }

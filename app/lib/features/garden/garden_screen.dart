@@ -64,7 +64,6 @@ class _GardenScreenState extends State<GardenScreen> {
   bool _isSimulating = false;
   bool _isFromCache = false;
   int _gardenStreakDays = 0;
-  int _mistToken = 0;
   String? _selectedZone;
 
   @override
@@ -241,17 +240,6 @@ class _GardenScreenState extends State<GardenScreen> {
     }
   }
 
-  void _triggerQuickMist() {
-    setState(() => _mistToken++);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Humidity care logged! Your virtual garden is refreshed.',
-        ),
-      ),
-    );
-  }
-
   List<PlantProfile> get _visiblePlants {
     if (_selectedZone == null) {
       return _plants;
@@ -419,40 +407,21 @@ class _GardenScreenState extends State<GardenScreen> {
               plants: visible,
               statesById: _statesById,
               atmosphere: atmosphere,
-              mistToken: _mistToken,
               onPlantTap: (id) => context.push(AppRoutes.plantDetailsPath(id)),
             ),
             const SizedBox(height: BotanicalTokens.spaceMd),
-            Row(
-              children: [
-                Expanded(
-                  child: _GardenQuickActionCard(
-                    key: const Key('garden_hub_card'),
-                    icon: Icons.eco_outlined,
-                    iconBackground: BotanicalColors.secondaryContainer,
-                    iconColor: BotanicalColors.primary,
-                    title: 'TerraPulse Hub',
-                    subtitle: _isRefreshing
-                        ? 'Syncing sensors...'
-                        : _isFromCache
-                        ? 'Offline cache active'
-                        : '${allAtmosphere.onlineSensorCount}/${allAtmosphere.totalPlantCount} sensors online',
-                    onTap: _refreshGarden,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _GardenQuickActionCard(
-                    key: const Key('garden_quick_mist_card'),
-                    icon: Icons.air_rounded,
-                    iconBackground: BotanicalColors.alertAmberSurface,
-                    iconColor: BotanicalColors.tertiary,
-                    title: 'Quick Mist',
-                    subtitle: 'Log humidity care',
-                    onTap: _triggerQuickMist,
-                  ),
-                ),
-              ],
+            _GardenQuickActionCard(
+              key: const Key('garden_hub_card'),
+              icon: Icons.eco_outlined,
+              iconBackground: BotanicalColors.secondaryContainer,
+              iconColor: BotanicalColors.primary,
+              title: 'TerraPulse Hub',
+              subtitle: _isRefreshing
+                  ? 'Syncing sensors...'
+                  : _isFromCache
+                  ? 'Offline cache active'
+                  : '${allAtmosphere.onlineSensorCount}/${allAtmosphere.totalPlantCount} sensors online',
+              onTap: _refreshGarden,
             ),
           ],
         ),

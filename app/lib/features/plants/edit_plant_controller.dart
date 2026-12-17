@@ -181,6 +181,11 @@ class EditPlantController extends ChangeNotifier {
       ? zones
       : [...zones, zone];
 
+  /// Deletes this plant and its cached telemetry from Hive (#31).
+  Future<void> deletePlant() async {
+    await _plantRepository.deletePlant(plant.plantEntityId);
+  }
+
   void _notify() {
     if (!_disposed) {
       notifyListeners();

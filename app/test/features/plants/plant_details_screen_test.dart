@@ -310,5 +310,47 @@ void main() {
         expect(lineChart.curve, BotanicalMotion.emphasizedDecelerate);
       },
     );
+
+    testWidgets('tracks per-plant misting care (#32) and opens delete dialog (#31)', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BotanicalTheme.light,
+          home: PlantDetailsScreen(
+            plantEntityId: plant.plantEntityId,
+            initialPlant: plant,
+            initialState: state,
+            initialHistory: _sampleHistory(6),
+            initialStreaks: streaks,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Per-plant Mist Care Tracking (#32)
+      final mistButton = find.byKey(const Key('plant_details_mist_button'));
+      await tester.scrollUntilVisible(
+        mistButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(mistButton);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('0 mists logged'), findsOneWidget);
+
+      await tester.tap(mistButton);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 mist logged'), findsOneWidget);
+
+      // Delete plant action in AppBar (#31)
+      await tester.tap(find.byKey(const Key('plant_details_delete_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete "${plant.customName}"?'), findsOneWidget);
+      expect(
+        find.byKey(const Key('plant_details_confirm_delete_button')),
+        findsOneWidget,
+      );
+    });
   });
 }

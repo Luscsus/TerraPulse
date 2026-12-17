@@ -12,6 +12,7 @@ PlantSpeciesSummary _$PlantSpeciesSummaryFromJson(Map<String, dynamic> json) =>
       displayPid: json['display_pid'] as String,
       alias: json['alias'] as String,
       category: json['category'] as String?,
+      imageUrl: json['image_url'] as String?,
     );
 
 PlantSpeciesDetail _$PlantSpeciesDetailFromJson(Map<String, dynamic> json) =>

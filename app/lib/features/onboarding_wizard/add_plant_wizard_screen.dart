@@ -13,6 +13,7 @@ import '../../core/theme/botanical_tokens.dart';
 import '../../core/theme/botanical_typography.dart';
 import '../../core/widgets/botanical_card.dart';
 import '../../core/widgets/telemetry_status_badge.dart';
+import '../../data/models/known_plant_species.dart';
 import '../../data/models/plant_species.dart';
 import '../plants/widgets/placement_zone_picker.dart';
 import 'add_plant_wizard_controller.dart';
@@ -116,8 +117,12 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
   }
 
   void _onSearchChanged(String query) {
+    _controller?.updateSearchQuery(query);
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+    if (query.trim().isEmpty) {
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       unawaited(_controller?.searchSpecies(query));
     });
   }
@@ -481,6 +486,9 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
           if (selected != null) ...[
             _SelectedSpeciesCard(
               species: selected,
+              imageUrl:
+                  controller.selectedSpeciesDetail?.imageUrl ??
+                  selected.imageUrl,
               onChange: () {
                 _searchController.clear();
                 controller.clearSpecies();
@@ -522,6 +530,8 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
 
   Widget _buildSpeciesSearch(AddPlantWizardController controller) {
     final textTheme = Theme.of(context).textTheme;
+    final items = controller.interactiveSpeciesList;
+    final hasQuery = _searchController.text.trim().isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -538,7 +548,7 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
           },
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search_rounded),
-            hintText: 'e.g. Monstera deliciosa',
+            hintText: 'Search plants (e.g. Monstera, Pothos, Aloe)',
             suffixIcon: controller.isSearching
                 ? const Padding(
                     padding: EdgeInsets.all(14),
@@ -547,6 +557,17 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
+                  )
+                : hasQuery
+                ? IconButton(
+                    key: const Key('wizard_species_clear_button'),
+                    tooltip: 'Clear search',
+                    onPressed: () {
+                      _searchController.clear();
+                      _searchDebounce?.cancel();
+                      controller.updateSearchQuery('');
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 18),
                   )
                 : null,
           ),
@@ -558,51 +579,65 @@ class _AddPlantWizardScreenState extends State<AddPlantWizardScreen> {
             style: textTheme.bodySmall?.copyWith(color: BotanicalColors.error),
           ),
         ],
-        if (controller.searchResults.isNotEmpty) ...[
-          const SizedBox(height: 8),
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _FieldLabel(
+                  hasQuery ? 'Matching Plants (${items.length})' : 'Popular Known Plants',
+                ),
+              ),
+            ],
+          ),
           BotanicalCard.mint(
+            key: const Key('wizard_popular_species_list'),
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final species in controller.searchResults)
-                  ListTile(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: ListView.separated(
+                key: const Key('wizard_species_interactive_list'),
+                shrinkWrap: true,
+                itemCount: items.length,
+                separatorBuilder: (context, index) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final species = items[index];
+                  final subtitleParts = <String>[
+                    if (species.alias.isNotEmpty &&
+                        species.alias.toLowerCase() !=
+                            species.displayPid.toLowerCase())
+                      species.alias,
+                    if (species.category != null &&
+                        species.category!.trim().isNotEmpty)
+                      species.category!,
+                  ];
+                  return ListTile(
                     key: Key('wizard_species_${species.pid}'),
-                    leading: const Icon(
-                      Icons.eco_outlined,
-                      color: BotanicalColors.primary,
+                    leading: _PlantSpeciesPhoto(
+                      pid: species.pid,
+                      imageUrl: species.imageUrl,
+                      size: 44,
                     ),
                     title: Text(
                       species.displayPid,
                       style: BotanicalTypography.speciesItalic,
                     ),
-                    subtitle: species.category == null
+                    subtitle: subtitleParts.isEmpty
                         ? null
-                        : Text(species.category!),
+                        : Text(
+                            subtitleParts.join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: BotanicalColors.primary,
+                    ),
                     onTap: () => controller.selectSpecies(species),
-                  ),
-              ],
+                  );
+                },
+              ),
             ),
-          ),
-        ] else if (_searchController.text.trim().isEmpty) ...[
-          const SizedBox(height: 12),
-          _FieldLabel('Popular Known Plants'),
-          Wrap(
-            key: const Key('wizard_popular_species_list'),
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final species in controller.popularSpecies)
-                ActionChip(
-                  key: Key('wizard_popular_${species.pid}'),
-                  avatar: const Icon(
-                    Icons.eco_outlined,
-                    size: 16,
-                    color: BotanicalColors.primary,
-                  ),
-                  label: Text(species.displayPid),
-                  onPressed: () => controller.selectSpecies(species),
-                ),
-            ],
           ),
         ],
       ],
@@ -966,11 +1001,67 @@ class _SensorLinkTile extends StatelessWidget {
   }
 }
 
+class _PlantSpeciesPhoto extends StatelessWidget {
+  const _PlantSpeciesPhoto({
+    required this.pid,
+    this.imageUrl,
+    this.size = 44,
+  });
+
+  final String pid;
+  final String? imageUrl;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedUrl = (imageUrl != null && imageUrl!.trim().isNotEmpty)
+        ? imageUrl!.trim()
+        : openPlantbookPhotoUrl(pid);
+
+    return ClipRRect(
+      borderRadius: BotanicalTokens.borderRadiusMd,
+      child: Container(
+        width: size,
+        height: size,
+        color: BotanicalColors.secondaryContainer,
+        child: Image.network(
+          resolvedUrl,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Icon(
+            Icons.eco_rounded,
+            color: BotanicalColors.primary,
+            size: size * 0.54,
+          ),
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) {
+              return child;
+            }
+            return Center(
+              child: Icon(
+                Icons.eco_outlined,
+                color: BotanicalColors.primary.withValues(alpha: 0.5),
+                size: size * 0.48,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class _SelectedSpeciesCard extends StatelessWidget {
-  const _SelectedSpeciesCard({required this.species, required this.onChange});
+  const _SelectedSpeciesCard({
+    required this.species,
+    required this.onChange,
+    this.imageUrl,
+  });
 
   final PlantSpeciesSummary species;
   final VoidCallback onChange;
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -980,18 +1071,10 @@ class _SelectedSpeciesCard extends StatelessWidget {
       key: const Key('wizard_selected_species'),
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: const BoxDecoration(
-              color: BotanicalColors.secondaryContainer,
-              borderRadius: BotanicalTokens.borderRadiusMd,
-            ),
-            child: const Icon(
-              Icons.eco_rounded,
-              color: BotanicalColors.primary,
-              size: 28,
-            ),
+          _PlantSpeciesPhoto(
+            pid: species.pid,
+            imageUrl: imageUrl ?? species.imageUrl,
+            size: 52,
           ),
           const SizedBox(width: 12),
           Expanded(

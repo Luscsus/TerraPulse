@@ -10,6 +10,7 @@ class PlantSpeciesSummary {
     required this.displayPid,
     required this.alias,
     this.category,
+    this.imageUrl,
   });
 
   factory PlantSpeciesSummary.fromJson(Map<String, dynamic> json) =>
@@ -25,6 +26,9 @@ class PlantSpeciesSummary {
   final String alias;
 
   final String? category;
+
+  /// Optional photo URL of the species.
+  final String? imageUrl;
 }
 
 /// Species details and optimal thresholds from OpenPlantbook

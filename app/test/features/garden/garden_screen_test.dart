@@ -196,6 +196,8 @@ void main() {
         expect(find.text('14-day streak'), findsOneWidget);
         expect(find.text('All (3)'), findsOneWidget);
         expect(find.text('Living Room (1)'), findsOneWidget);
+        // Quick Mist was moved from main Garden screen to per-plant details (#32)
+        expect(find.byKey(const Key('garden_quick_mist_card')), findsNothing);
         expect(
           find.byKey(const Key('garden_water_drop_usr_9f8a_s03')),
           findsOneWidget,

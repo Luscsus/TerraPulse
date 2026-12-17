@@ -251,5 +251,46 @@ void main() {
 
       expect(find.text('Cloud sync unavailable'), findsOneWidget);
     });
+
+    testWidgets('notifications app bar button is clickable in Settings (#30)', (
+      tester,
+    ) async {
+      phoneSurface(tester);
+      await tester.pumpWidget(wrap(buildController()));
+
+      final notifButton = find.byKey(const Key('appbar_notifications_button'));
+      expect(tester.widget<IconButton>(notifButton).onPressed, isNotNull);
+
+      await tester.tap(notifButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
+    testWidgets('edits user nickname and persists it in profile (#33)', (
+      tester,
+    ) async {
+      phoneSurface(tester);
+      final controller = buildController();
+      await tester.pumpWidget(wrap(controller));
+
+      await tester.runAsync(
+        () => tester.tap(find.byKey(const Key('settings_edit_nickname_button'))),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('settings_nickname_field')),
+        'Luka',
+      );
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('settings_save_nickname_button')));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.text('Luka'), findsOneWidget);
+      expect(auth.currentProfile?.displayName, 'Luka');
+    });
   });
 }

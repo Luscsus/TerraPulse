@@ -8,7 +8,7 @@ This directory (`backend/`) contains the **FastAPI** Python REST API that querie
 
 - **Framework:** FastAPI + Uvicorn + Pydantic v2 (`pydantic-settings`)
 - **Database Driver:** `psycopg` v3 (PostgreSQL / TimescaleDB)
-- **Containerization:** `Dockerfile` (port `8000`), intended to run alongside `timescaledb` on the Docker network in `../infra/proxmox_create_terrapulse_lxc.sh` and exposed externally via Cloudflare Tunnel (`api.lukadev.de` → `http://fastapi:8000`).
+- **Containerization:** `Dockerfile` (listens on `${PORT:-8000}`), deployed in production on **Railway** (`https://backend-production-ff593b05.up.railway.app`) alongside TimescaleDB (`../infra/Dockerfile.timescaledb`), and also runnable locally via root `docker-compose.yml`.
 
 ### Recommended Directory Structure
 ```text

@@ -47,7 +47,7 @@ lib/
 ├── core/
 │   ├── theme/                   # ColorScheme, TextTheme (Plus Jakarta Sans & Inter)
 │   ├── network/                 # HTTP client for FastAPI & OpenPlantbook API
-│   └── constants/               # API base URLs (api.lukadev.de), MQTT config
+│   └── constants/               # API base URLs (Railway backend), MQTT config
 ├── data/
 │   ├── local/                   # Hive initialization & type adapters
 │   │   ├── local_user_profile_box.dart

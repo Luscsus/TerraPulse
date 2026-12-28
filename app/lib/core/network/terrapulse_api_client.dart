@@ -8,7 +8,7 @@ import '../constants/api_constants.dart';
 import 'api_exception.dart';
 import 'json_http_client.dart';
 
-/// REST client for the TerraPulse FastAPI backend (`api.lukadev.de`).
+/// REST client for the TerraPulse FastAPI backend.
 ///
 /// All reads of sensor telemetry go through this client; the app never talks
 /// to TimescaleDB directly.

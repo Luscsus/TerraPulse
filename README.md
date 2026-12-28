@@ -42,7 +42,7 @@ TerraPulse/
 ├── backend/                 # Zaledni REST API (FastAPI + TimescaleDB + 33 pytest testov + Dockerfile)
 ├── docker-compose.yml       # Lokalni zagon baze TimescaleDB (PostgreSQL 16)
 ├── dokumentacija/           # Projektna dokumentacija, poročilo stanja prototipa (.md/.docx/.pdf), mockupi
-├── infra/                   # Proxmox LXC skripta, SQL shema (01_init.sql), MQTT/senzorski simulator (4 testi)
+├── infra/                   # Railway TimescaleDB Dockerfile, Proxmox LXC skripta, SQL shema (01_init.sql), MQTT/senzorski simulator (4 testi)
 ├── AGENTS.md                # Tehnični vodič arhitekture in podatkovnega protokola
 └── README.md                # Predstavitev projekta, zagon in kazalo dokumentacije
 ```
@@ -80,6 +80,8 @@ cd app
 flutter pub get
 flutter analyze
 flutter test
+# Privzeto se poveže na produkcijski Railway API (https://backend-production-ff593b05.up.railway.app):
+flutter run
 # Zagon na Android emulatorju z lokalnim zaledjem:
 flutter run --dart-define=TERRAPULSE_API_BASE_URL=http://10.0.2.2:8000
 ```

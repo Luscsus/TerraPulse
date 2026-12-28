@@ -3,10 +3,10 @@
 /// Values can be overridden at build time with `--dart-define`, e.g.
 /// `flutter run --dart-define=TERRAPULSE_API_BASE_URL=http://192.168.1.105:8000`.
 abstract final class ApiConstants {
-  /// FastAPI backend exposed through Cloudflare Tunnel (`api.lukadev.de`).
+  /// Production FastAPI backend hosted on Railway.
   static const String backendBaseUrl = String.fromEnvironment(
     'TERRAPULSE_API_BASE_URL',
-    defaultValue: 'https://api.lukadev.de',
+    defaultValue: 'https://backend-production-ff593b05.up.railway.app',
   );
 
   /// OpenPlantbook REST API (OAuth2 client credentials).

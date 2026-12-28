@@ -73,10 +73,11 @@ Sensors or Node-RED flows publish JSON payloads to `terrapulse/sensors/<plant_en
 
 ## 4. Live Infrastructure Reference
 
-- **Host:** Proxmox LXC `210` (`terrapulse-iot`), LAN IP `192.168.1.105`
-- **External Access (Cloudflare Tunnel):**
-  - `mqtt.lukadev.de` (Port `443`, `wss://`) → `http://mosquitto:9001` (live & verified)
-  - `api.lukadev.de` (Port `443`, `https://`) → `http://fastapi:8000` (planned for FastAPI container)
+- **Production Backend & Database (Railway):**
+  - **FastAPI REST API:** `https://backend-production-ff593b05.up.railway.app` (deployed from `backend/Dockerfile`, listens on `$PORT`)
+  - **TimescaleDB (PostgreSQL 16):** deployed from `infra/Dockerfile.timescaledb` (public TCP proxy: `switchback.proxy.rlwy.net:20987/terrapulse`)
+- **MQTT Broker / Legacy Local Host (Proxmox LXC `210` — `terrapulse-iot`, LAN IP `192.168.1.105`):**
+  - `mqtt.lukadev.de` (Port `443`, `wss://`) → `http://mosquitto:9001` (Cloudflare Tunnel, live & verified)
 
 ---
 
